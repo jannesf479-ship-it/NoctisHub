@@ -14,9 +14,10 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/jannesf479-ship-it/No
 
 ## What it looks like
 
-A single 760×540 glass window in one blue hue: every surface, border and label is
-a shade of the same colour, so there is no white, no grey and no black anywhere.
-The hue, the text colour and the size are all adjustable in Settings:
+One window in a single blue hue: every surface, border and label is a shade of the
+same colour, so there is no white, no grey and no black anywhere. The hue, the
+text colour and the size are all adjustable in Settings, and the same window runs
+on a desktop monitor and on a phone:
 
 | Tab | Contents |
 | --- | --- |
@@ -27,8 +28,10 @@ The hue, the text colour and the size are all adjustable in Settings:
 | **Tools** | dumper: modes, per-section toggles, full-game scan |
 | **Settings** | preset, GUI colour, text colour, UI scale, reload, menu key, persistence, config reset, unload |
 
-The window can be dragged anywhere, minimised to a small glass pill (text only —
-there is no image icon anywhere in the UI), and reopened with `RightShift`.
+On a desktop the window can be dragged anywhere, minimised to a small pill (text
+only — there is no image icon anywhere in the UI) and reopened with `RightShift`.
+On a phone it fills the screen, the tab strip scrolls sideways under your thumb,
+and the same pill is one tap away.
 
 The palette is derived, not hand-picked per widget: you choose one accent colour
 and `ui.lua` builds the whole ramp from its hue (deep blue window → lighter cards
@@ -39,15 +42,48 @@ colour; the four presets (Azure, Ocean, Indigo, Ice) are just starting points.
 The look is deliberately flat: one radius, one hairline stroke per box, no glow
 and no sweeping highlights — only the things you touch animate.
 
-Sizing is resolution independent: every measurement is authored against a 900px
-design height and then scaled into a root frame with a `UIScale`, which never
-shrinks below 1.0 — so type stays readable on a 720p laptop instead of turning
-into 10px smudge. *UI scale* in Settings adjusts it live (1.0–1.5) and is saved.
+### Responsive by construction
 
-Every control is animated: the window grows in, tabs slide sideways with their
-sections fading in stagger order, buttons ripple and lift, toggles spring, the
-slider knob follows the pointer, a light sheen sweeps across the window, the
-background gradient drifts, and toasts slide in with a timer bar.
+Every measurement is authored in *design units* inside a root frame that carries
+one `UIScale`. That single number is the whole scaling story, and it is derived
+from the viewport instead of being hard-coded:
+
+| | desktop / console | phone / tablet |
+| --- | --- | --- |
+| layout | sidebar on the left, floating 1000×660 window | fullscreen window, tab strip on top, action bar at the bottom |
+| scale | `clamp(min(vpX/1280, vpY/720), 0.75, 1.35)` | `clamp(vpY/380, 0.85, 1.20)` |
+| tabs | vertical list in the sidebar | horizontally scrolling chips |
+| rows | 42 units | 46–48 units |
+
+Sizes are percentage-based where a share of the parent is meant
+(`UDim2.new(1, 0, 0, …)` for rows and cards) and offset-based only for borders,
+radii and hit areas. Cards, section bodies and wrapped paragraphs use
+`AutomaticSize`; scroll pages use `AutomaticCanvasSize` with a zero canvas — the
+combination that actually works — so text that renders wider on another device
+pushes the card taller instead of being clipped.
+
+Rotating the phone or resizing the window re-derives the scale from
+`CurrentCamera.ViewportSize`. *UI scale* in Settings pins a manual value
+(0.55–1.6) and saves it; *Auto-fit to this screen* hands control back to the
+viewport.
+
+Using it with a thumb is not an afterthought:
+
+- every control listens to `Activated`, which fires for touch, mouse **and**
+  gamepad — never to `MouseButton1Click` alone; taps and drags both work on the
+  slider and inside the colour picker
+- every tappable row is at least 44 design units tall (≈44 real pixels at phone
+  scale), and the drag strips are a full row high
+- the ScreenGui requests `DeviceSafeInsets`, so notches, rounded corners and the
+  home indicator cannot eat the close button
+- nothing is hover-only: toasts, the unload bar, the tab strip and the minimised
+  pill are all reachable by tap
+- `getgenv().NoctisHubForceMobile = true` forces the touch layout, which is how
+  it gets tested without a phone
+
+Animation stays on the things you touch: the window grows in, sections fade in
+stagger order, buttons ripple, toggles spring, the slider knob follows your
+finger, and toasts slide in with a timer bar. No sheen, no drifting gradients.
 
 ---
 
@@ -274,6 +310,26 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.5.0 — responsive rebuild (mobile + PC)**
+
+- `ui.lua` was rewritten from scratch around how Roblox UI actually scales: a
+  root frame in design units plus one `UIScale` whose value comes from the
+  viewport, instead of a fixed design height that shrank small screens into
+  unreadable text
+- two layouts from the same code: sidebar + floating window on desktop, and on
+  touch a fullscreen window with a horizontally scrolling tab strip and an
+  action bar at the bottom holding *Unload*
+- touch first: `Activated` (touch + mouse + gamepad) instead of
+  `MouseButton1Click`, 44-unit minimum tap targets, full-row drag strips for the
+  slider and colour picker, one extra point of type on phone scale
+- layout is content-driven: `AutomaticSize` cards and `AutomaticCanvasSize`
+  scroll pages, so nothing clips when fonts render wider; dropdown and colour
+  picker popovers clamp themselves inside the screen on all four edges
+- device safe insets (`ScreenInsets`) so notches and rounded corners do not
+  swallow the close button; minimised pill is tappable on touch
+- Settings → Interface: scale slider now 0.55–1.6 plus *Auto-fit to this screen*,
+  and a note that says which layout you are in
 
 **1.4.0 — minimal flat pass**
 

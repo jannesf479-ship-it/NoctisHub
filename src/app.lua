@@ -49,17 +49,22 @@ return function(Noctis)
         Noctis.unload()
     end, true)
 
-    local footerNote = Instance.new("TextLabel")
-    footerNote.BackgroundTransparency = 1
-    footerNote.Size = UDim2.new(1, 0, 0, 14)
-    footerNote.Position = UDim2.new(0, 0, 1, -46)
-    footerNote.Font = Enum.Font.Gotham
-    footerNote.TextSize = 10
-    footerNote.TextColor3 = UI.palette.mute
-    footerNote.TextXAlignment = Enum.TextXAlignment.Center
-    footerNote.Text = "v" .. tostring(Noctis.version) .. "  /  " .. tostring(game.PlaceId)
-    footerNote.ZIndex = 6
-    footerNote.Parent = win.footer
+    -- the sidebar footer only exists on the desktop layout; on touch the bottom
+    -- bar holds the unload button alone, so the version stamp has no room there
+    local touchLayout = win.TouchLayout and win:TouchLayout() or false
+    if win.footer and not touchLayout then
+        local footerNote = Instance.new("TextLabel")
+        footerNote.BackgroundTransparency = 1
+        footerNote.Size = UDim2.new(1, 0, 0, 14)
+        footerNote.Position = UDim2.new(0, 0, 0, 2)
+        footerNote.Font = Enum.Font.Gotham
+        footerNote.TextSize = 10
+        footerNote.TextColor3 = UI.palette.mute
+        footerNote.TextXAlignment = Enum.TextXAlignment.Center
+        footerNote.Text = "v" .. tostring(Noctis.version) .. "  /  " .. tostring(game.PlaceId)
+        footerNote.ZIndex = 6
+        footerNote.Parent = win.footer
+    end
 
     win.onClose = function()
         Noctis.unload()
@@ -777,11 +782,24 @@ return function(Noctis)
     -- guard the v2-only window methods so an older cached ui.lua cannot kill
     -- the whole window (it would only lose the scale control)
     if type(win.GetScale) == "function" and type(win.SetScale) == "function" then
-        uiSec:Slider("UI scale", 0.8, 1.5, win:GetScale(), function(value)
+        uiSec:Slider("UI scale", 0.55, 1.6, win:GetScale(), function(value)
             local rounded = math.floor(value * 100 + 0.5) / 100
             win:SetScale(rounded)
             Noctis.setconfig("ui_scale", rounded)
         end)
+
+        uiSec:Button("Auto-fit to this screen", function()
+            Noctis.setconfig("ui_scale", nil)
+            win.autoScale = true
+            win:RefreshScale()
+            app.notify("Auto-fit", "Scale follows this screen again (" ..
+                string.format("%.2f", win:GetScale()) .. ")", "success")
+        end)
+
+        uiSec:Note((win.IsTouch and win:IsTouch())
+            and "Touch layout: the window fills the screen and tabs scroll sideways."
+            or "Desktop layout: the sidebar window scales with the viewport.",
+            { size = 11 })
     end
 
     uiSec:Button("Reload UI", function()
