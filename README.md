@@ -313,6 +313,32 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.4 — dragging that keeps up, a patient failure panel, a draggable pill**
+
+- fixed: dragging felt laggy because the window's `Position` was rewritten from
+  every mouse-move event — a 1000 Hz mouse meant a thousand property writes and a
+  thousand re-layouts per second. The pointer now only records where the window
+  *should* be, and one `RenderStepped` step per frame moves it, rounded to whole
+  pixels. Fifty events inside one frame cost exactly one write, and the window
+  still travels exactly as far as the pointer (the test counts the writes)
+- fixed: the "NoctisHub could not start" panel appeared while the hub was still
+  loading — a slow executor or a spurious module error was enough. Module warnings
+  no longer raise it: a failed boot now drops its half-built window, retries twice
+  in the background without saying anything, and only if the hub is *still* down
+  15 s after the failure does it show the message. A boot that recovers inside
+  that window never shows the panel at all
+- the fetch retries five times with a growing pause instead of three quick tries,
+  so a slow connection is a slow load rather than a failure
+- fixed: two loader runs at the same time could both finish and leave two
+  windows. Each ScreenGui the UI creates is registered in `getgenv().NoctisHubGuis`
+  (a hidden folder can change between executes, so the name lookup alone was not
+  enough), every boot clears that list, and a boot that discovers a newer run
+  started while it was downloading stands down instead of fighting for the screen
+- the minimised pill is now draggable too, with the same frame-limited maths; a
+  tap (under 2 units of movement) still restores the window, a drag does not
+- the ambient pulse skips its per-frame work while a drag is in progress, so
+  nothing else writes to the window in the frame the drag owns
+
 **1.5.3 — one hub at a time, and Retry tidies up after itself**
 
 - fixed: retrying after a failed boot could leave the failure notice on screen

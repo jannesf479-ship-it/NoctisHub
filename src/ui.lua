@@ -450,6 +450,16 @@ function UI:_parentScreen(screen)
     end
 
     screen.Parent = parent
+
+    local okEnv, env = pcall(getgenv)
+    if okEnv and type(env) == "table" then
+        local list = env.NoctisHubGuis
+        if type(list) ~= "table" then
+            list = {}
+            env.NoctisHubGuis = list
+        end
+        list[#list + 1] = screen
+    end
 end
 
 local ROW_H = 42          -- desktop row height in design units
@@ -733,7 +743,7 @@ function UI:_build()
     pillText.TextTruncate = Enum.TextTruncate.AtEnd
     pillText.ZIndex = 31
     pillText.Parent = pill
-    onClick(pillText, function() self:Restore() end)
+
 
     -- notifications -----------------------------------------------
     local notesW = touch and math.min(px(320), root.Size.X.Offset - px(24)) or px(320)
@@ -755,7 +765,11 @@ function UI:_build()
     -- behaviours ---------------------------------------------------
     if not touch then
         self:_makeDraggable(win, dragHandle)
-        self:_makeDraggable(pill, pill)
+        -- the minimised pill can be moved too; a tap without movement restores
+        self:_makeDraggable(pill, pill, {
+            onClick = function() self:Restore() end,
+            alsoGrab = { pillText },
+        })
     end
 
     win.Size = UDim2.fromOffset(winW * 0.96, winH * 0.96)
@@ -847,6 +861,7 @@ function UI:_animate()
     local t = 0
     local conn = RunService.RenderStepped:Connect(function(dt)
         if self.unloaded then return end
+        if self.dragging then return end
         t = t + dt
         local pulse = 0.5 + 0.5 * math.sin(t * 1.4)
         if self.dot then self.dot.BackgroundTransparency = 0.12 + pulse * 0.22 end
@@ -875,20 +890,40 @@ end
 -- dragging (desktop only, touch uses the fullscreen layout)
 ----------------------------------------------------------------
 
-function UI:_makeDraggable(target, handle)
-    local dragging = false
+-- Dragging: the press only records the anchor, the move only stores a target,
+-- and the position is written once per frame. Writing Position for every mouse
+-- sample (up to 1000 Hz on some mice) is what made the window trail the cursor.
+function UI:_makeDraggable(target, handle, opts)
+    opts = opts or {}
+    local dragging, moved = false, false
     local startMouse, startX, startY
+    local wantX, wantY
 
     local function pressBegin(input)
         if input.UserInputType ~= Enum.UserInputType.MouseButton1
             and input.UserInputType ~= Enum.UserInputType.Touch then return end
         dragging = true
+        moved = false
+        self.dragging = true
         startMouse = input.Position
-        local localPos = self:_toLocal(target.AbsolutePosition)
-        startX, startY = localPos.X, localPos.Y
+        local p = self:_toLocal(target.AbsolutePosition)
+        startX, startY = p.X, p.Y
+        wantX, wantY = nil, nil
     end
 
     handle.InputBegan:Connect(pressBegin)
+    if opts.alsoGrab then
+        for _, extra in ipairs(opts.alsoGrab) do
+            if extra then extra.InputBegan:Connect(pressBegin) end
+        end
+    end
+
+    self:_track(RunService.RenderStepped:Connect(function()
+        if not dragging or not wantX then return end
+        -- integer pixels: no sub-pixel re-rasterising of the whole window
+        target.Position = UDim2.new(0, math.floor(wantX + 0.5), 0, math.floor(wantY + 0.5))
+        wantX, wantY = nil, nil
+    end))
 
     self:_track(UserInputService.InputChanged:Connect(function(input)
         if not dragging then return end
@@ -896,21 +931,29 @@ function UI:_makeDraggable(target, handle)
             and input.UserInputType ~= Enum.UserInputType.Touch then return end
 
         local delta = (input.Position - startMouse) / self.scale
+        if not moved then
+            if math.abs(delta.X) < 2 and math.abs(delta.Y) < 2 then return end
+            moved = true
+        end
+
         local w, h = target.AbsoluteSize.X / self.scale, target.AbsoluteSize.Y / self.scale
         local rootW, rootH = self.root.Size.X.Offset, self.root.Size.Y.Offset
-        local grab = self:px(40)
+        local keepX = math.min(self:px(120), w)
+        local keepY = math.min(self:px(44), h)
 
-        -- keep a strip of the window (and the whole header) reachable
-        local x = clamp(startX + delta.X, -w + self:px(120), rootW - self:px(120))
-        local y = clamp(startY + delta.Y, 0, rootH - grab)
-        target.Position = UDim2.new(0, x, 0, y)
+        wantX = clamp(startX + delta.X, -w + keepX, rootW - keepX)
+        wantY = clamp(startY + delta.Y, 0, rootH - keepY)
     end))
 
     self:_track(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        if not dragging then return end
+        local wasTap = not moved
+        dragging = false
+        self.dragging = false
+        wantX, wantY = nil, nil
+        if wasTap and opts.onClick then opts.onClick() end
     end))
 end
 
