@@ -13,7 +13,7 @@
         no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.5.1"
+local VERSION = "1.5.2"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
@@ -535,10 +535,15 @@ function Noctis.unload(opts)
     if Noctis.unloaded then return end
     Noctis.unloaded = true
 
-    -- 1. stop every tracked thread (farm loops, feature loops)
+    -- 1. stop every tracked thread (farm loops, feature loops) - except the one
+    -- we are running in right now, which is usually the click that asked for it.
+    -- cancelling ourselves used to abort the unload half way through.
+    local here = coroutine.running()
     for _, thread in ipairs(Noctis.threads) do
-        pcall(task.cancel, thread)
-        pcall(coroutine.close, thread)
+        if thread ~= here then
+            pcall(task.cancel, thread)
+            pcall(coroutine.close, thread)
+        end
     end
     Noctis.threads = {}
 

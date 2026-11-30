@@ -491,8 +491,11 @@ function UI:_build()
         winH = math.min(WIN_MAX_H, root.Size.Y.Offset - WIN_MARGIN_W * 2)
     end
 
-    local win = frame(root, UDim2.fromOffset(winW, winH), UDim2.new(0.5, 0, 0.5, 0), P.panel, 0.02)
-    win.AnchorPoint = Vector2.new(0.5, 0.5)
+    -- anchored top-left: the drag code maps AbsolutePosition straight onto
+    -- Position, which only lines up when the anchor is 0,0
+    local win = frame(root, UDim2.fromOffset(winW, winH),
+        UDim2.new(0.5, -winW / 2, 0.5, -winH / 2), P.panel, 0.02)
+    win.AnchorPoint = Vector2.new(0, 0)
     win.ClipsDescendants = true
     win.ZIndex = 3
     corner(win, px(RADIUS_WIN))
@@ -518,6 +521,12 @@ function UI:_build()
     local buttonSize = touch and px(44) or px(30)
     local ctrlInset = px(12)
     local ctrlGap = px(8)
+    local controlsW = ctrlInset + buttonSize * 2 + ctrlGap
+
+    -- the header itself is the grab area, but only left of the window controls
+    local dragHandle = frame(top, UDim2.new(1, -(controlsW + px(8)), 1, 0), nil, P.base, 1)
+    dragHandle.ZIndex = 8
+    self.dragHandle = dragHandle
 
     local dot = frame(top, UDim2.new(0, px(8), 0, px(8)), UDim2.new(0, px(18), 0.5, -px(4)), P.accent, 0)
     dot.ZIndex = 6
@@ -538,9 +547,8 @@ function UI:_build()
 
     if self.version ~= "" then
         local chipW = px(58)
-        local reserved = ctrlInset + buttonSize * 2 + ctrlGap + px(10)
         local chip = frame(top, UDim2.new(0, chipW, 0, px(20)),
-            UDim2.new(1, -(reserved + chipW), 0.5, -px(10)), P.accent, 0.82)
+            UDim2.new(1, -(controlsW + px(10) + chipW), 0.5, -px(10)), P.accent, 0.82)
         chip.ZIndex = 6
         corner(chip, px(6))
         local cl = label(chip, "v" .. self.version, px(11), P.accent, FONT_B, Enum.TextXAlignment.Center)
@@ -567,17 +575,25 @@ function UI:_build()
         corner(b, px(10))
         local bs = stroke(b, color, 0.5, 1)
 
-        b.MouseEnter:Connect(function()
-            tween(b, 0.14, { BackgroundTransparency = 0.05 })
-            tween(bs, 0.14, { Transparency = 0.2 })
-            tweenColor(b, 0.14, "TextColor3", P.text)
+        if not touch then
+            b.MouseEnter:Connect(function()
+                tween(b, 0.14, { BackgroundTransparency = 0.05 })
+                tween(bs, 0.14, { Transparency = 0.2 })
+                tweenColor(b, 0.14, "TextColor3", P.text)
+            end)
+            b.MouseLeave:Connect(function()
+                tween(b, 0.14, { BackgroundTransparency = 0.18 })
+                tween(bs, 0.14, { Transparency = 0.5 })
+                tweenColor(b, 0.14, "TextColor3", color)
+            end)
+        end
+        onClick(b, function()
+            tween(b, 0.08, { BackgroundTransparency = 0.45 })
+            task.delay(0.14, function()
+                tween(b, 0.18, { BackgroundTransparency = 0.18 })
+            end)
+            cb()
         end)
-        b.MouseLeave:Connect(function()
-            tween(b, 0.14, { BackgroundTransparency = 0.18 })
-            tween(bs, 0.14, { Transparency = 0.5 })
-            tweenColor(b, 0.14, "TextColor3", color)
-        end)
-        onClick(b, cb)
         return b
     end
 
@@ -627,37 +643,18 @@ function UI:_build()
         navLayout.Parent = scroller
 
         local contentPad = px(6)
-        local barH = px(60)
-        local topOfContent = bodyY + px(4) + stripH + gap
-        content = frame(win,
-            UDim2.new(1, -gap * 2, 1, -(topOfContent + barH + gap * 2)),
-            UDim2.new(0, gap, 0, topOfContent), P.panel, 0.15)
+        -- no action bar unless something asks for a footer button: a phone
+        -- should not give up 60 units of height for an empty panel
+        self.contentGap = gap
+        self.touchBarH = px(60)
+        self.contentTop = bodyY + px(4) + stripH + gap
+        content = frame(win, UDim2.new(1, -gap * 2, 1, -(self.contentTop + gap)),
+            UDim2.new(0, gap, 0, self.contentTop), P.panel, 0.15)
         content.ZIndex = 4
         corner(content, px(RADIUS_PANEL))
         stroke(content, P.hairline, 0.88, 1)
         self.content = content
         self.contentPad = contentPad
-
-        local bar = frame(win, UDim2.new(1, -gap * 2, 0, barH), UDim2.new(0, gap, 1, -barH - gap),
-            P.panel2, 0.55)
-        bar.ZIndex = 4
-        corner(bar, px(RADIUS_PANEL))
-        stroke(bar, P.hairline, 0.88, 1)
-        local barPad = Instance.new("UIPadding")
-        barPad.PaddingLeft = UDim.new(0, px(8))
-        barPad.PaddingRight = UDim.new(0, px(8))
-        barPad.PaddingTop = UDim.new(0, px(7))
-        barPad.PaddingBottom = UDim.new(0, px(7))
-        barPad.Parent = bar
-        local barLayout = Instance.new("UIListLayout")
-        barLayout.FillDirection = Enum.FillDirection.Horizontal
-        barLayout.Padding = UDim.new(0, px(8))
-        barLayout.SortOrder = Enum.SortOrder.LayoutOrder
-        barLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-        barLayout.Parent = bar
-        self.footer = bar
-        self.footerHorizontal = true
-        self.footerButtons = self.footerButtons or {}
     else
         local gap = px(PANEL_GAP)
         local sideW = px(SIDEBAR_W)
@@ -680,7 +677,7 @@ function UI:_build()
         footer.ZIndex = 5
         self.footer = footer
         self.footerHorizontal = false
-        self.footerButtons = self.footerButtons or {}
+        self.footerButtons = {}
 
         content = frame(win, UDim2.new(1, -sideW - gap * 2, 1, -bodyY - gap * 2),
             UDim2.new(0, sideW + gap, 0, bodyY + gap), P.panel2, 0.28)
@@ -745,7 +742,7 @@ function UI:_build()
 
     -- behaviours ---------------------------------------------------
     if not touch then
-        self:_makeDraggable(win, top)
+        self:_makeDraggable(win, dragHandle)
         self:_makeDraggable(pill, pill)
     end
 
@@ -870,29 +867,30 @@ function UI:_makeDraggable(target, handle)
     local dragging = false
     local startMouse, startX, startY
 
-    handle.InputBegan:Connect(function(input)
+    local function pressBegin(input)
         if input.UserInputType ~= Enum.UserInputType.MouseButton1
             and input.UserInputType ~= Enum.UserInputType.Touch then return end
         dragging = true
         startMouse = input.Position
-        local abs = target.AbsolutePosition
-        local origin = self.root.AbsolutePosition
-        startX = (abs.X - origin.X) / self.scale
-        startY = (abs.Y - origin.Y) / self.scale
-    end)
+        local localPos = self:_toLocal(target.AbsolutePosition)
+        startX, startY = localPos.X, localPos.Y
+    end
+
+    handle.InputBegan:Connect(pressBegin)
 
     self:_track(UserInputService.InputChanged:Connect(function(input)
         if not dragging then return end
         if input.UserInputType ~= Enum.UserInputType.MouseMovement
             and input.UserInputType ~= Enum.UserInputType.Touch then return end
 
-        local vp = viewport()
         local delta = (input.Position - startMouse) / self.scale
         local w, h = target.AbsoluteSize.X / self.scale, target.AbsoluteSize.Y / self.scale
+        local rootW, rootH = self.root.Size.X.Offset, self.root.Size.Y.Offset
+        local grab = self:px(40)
 
-        local x = clamp(startX + delta.X, -w + 90, vp.X / self.scale - 90)
-        local y = clamp(startY + delta.Y, -6, vp.Y / self.scale - 48)
-
+        -- keep a strip of the window (and the whole header) reachable
+        local x = clamp(startX + delta.X, -w + self:px(120), rootW - self:px(120))
+        local y = clamp(startY + delta.Y, 0, rootH - grab)
         target.Position = UDim2.new(0, x, 0, y)
     end))
 
@@ -1094,19 +1092,29 @@ function UI:Tab(name)
 
     btn.LayoutOrder = tab.order
 
-    btn.MouseEnter:Connect(function()
-        if self.activeTab ~= tab then
-            tween(btn, 0.14, { BackgroundTransparency = 0.8 })
-            tweenColor(t, 0.14, "TextColor3", P.text)
-        end
+    if not self.touch then
+        btn.MouseEnter:Connect(function()
+            if self.activeTab ~= tab then
+                tween(btn, 0.14, { BackgroundTransparency = 0.8 })
+                tweenColor(t, 0.14, "TextColor3", P.text)
+            end
+        end)
+        btn.MouseLeave:Connect(function()
+            if self.activeTab ~= tab then
+                tween(btn, 0.14, { BackgroundTransparency = 1 })
+                tweenColor(t, 0.14, "TextColor3", P.dim)
+            end
+        end)
+    end
+    onClick(btn, function()
+        tween(btn, 0.08, { BackgroundTransparency = 0.6 })
+        task.delay(0.12, function()
+            if self.activeTab ~= tab then
+                tween(btn, 0.16, { BackgroundTransparency = 1 })
+            end
+        end)
+        self:Select(tab)
     end)
-    btn.MouseLeave:Connect(function()
-        if self.activeTab ~= tab then
-            tween(btn, 0.14, { BackgroundTransparency = 1 })
-            tweenColor(t, 0.14, "TextColor3", P.dim)
-        end
-    end)
-    onClick(btn, function() self:Select(tab) end)
 
     table.insert(self.tabs, tab)
     if #self.tabs == 1 then self:Select(tab) end
@@ -1351,26 +1359,42 @@ function Section:Button(text, cb, opts)
     chevron.Size = UDim2.new(1, -px(14), 1, 0)
     chevron.ZIndex = 7
 
-    row.MouseEnter:Connect(function()
-        tween(row, 0.14, { BackgroundTransparency = 0.3 })
-        tween(s, 0.14, { Transparency = 0.5, Color = opts.danger and P.bad or P.accent })
-        tween(chevron, 0.14, { Position = UDim2.new(0, px(5), 0, 0) })
-    end)
-    row.MouseLeave:Connect(function()
-        tween(row, 0.14, { BackgroundTransparency = 0.55 })
-        tween(s, 0.14, { Transparency = 0.86, Color = P.line })
-        tween(chevron, 0.14, { Position = UDim2.new(0, 0, 0, 0) })
-    end)
+    -- hover is a pointer thing: on touch it would stick after a tap
+    if not touch then
+        row.MouseEnter:Connect(function()
+            tween(row, 0.14, { BackgroundTransparency = 0.3 })
+            tween(s, 0.14, { Transparency = 0.5, Color = opts.danger and P.bad or P.accent })
+            tween(chevron, 0.14, { Position = UDim2.new(0, px(5), 0, 0) })
+        end)
+        row.MouseLeave:Connect(function()
+            tween(row, 0.14, { BackgroundTransparency = 0.55 })
+            tween(s, 0.14, { Transparency = 0.86, Color = P.line })
+            tween(chevron, 0.14, { Position = UDim2.new(0, 0, 0, 0) })
+        end)
+    end
+
+    -- press feedback: the row dips slightly and flashes its own colour, and both
+    -- stay inside the row instead of a blob growing over the neighbouring cards
+    row.ClipsDescendants = true
+    local press = Instance.new("UIScale")
+    press.Scale = 1
+    press.Parent = row
+
+    local function flash()
+        local hit = frame(row, UDim2.new(1, 0, 1, 0), nil,
+            opts.danger and P.bad or P.accent, 0.68)
+        hit.ZIndex = 6
+        corner(hit, px(RADIUS_ROW))
+        tween(hit, 0.34, { BackgroundTransparency = 1 })
+        task.delay(0.4, function()
+            if hit then hit:Destroy() end
+        end)
+        press.Scale = 0.985
+        tween(press, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+    end
 
     onClick(row, function()
-        local ripple = frame(row, UDim2.new(0, px(10), 0, px(10)),
-            UDim2.new(0.5, -px(5), 0.5, -px(5)), P.accent, 0.45)
-        ripple.ZIndex = 8
-        corner(ripple, px(5))
-        tween(ripple, 0.4, { Size = UDim2.new(1, px(40), 1, px(40)), BackgroundTransparency = 1 })
-        task.delay(0.42, function()
-            if ripple then ripple:Destroy() end
-        end)
+        flash()
         self:_cb(cb)
     end)
 
@@ -1745,12 +1769,14 @@ function Section:Dropdown(text, options, default, cb, multi)
             item.Parent = list
             corner(item, px(7))
 
-            item.MouseEnter:Connect(function()
-                tween(item, 0.12, { BackgroundTransparency = 0.35 })
-            end)
-            item.MouseLeave:Connect(function()
-                tween(item, 0.12, { BackgroundTransparency = selected[name] and 0.15 or 0.65 })
-            end)
+            if not touch then
+                item.MouseEnter:Connect(function()
+                    tween(item, 0.12, { BackgroundTransparency = 0.35 })
+                end)
+                item.MouseLeave:Connect(function()
+                    tween(item, 0.12, { BackgroundTransparency = selected[name] and 0.15 or 0.65 })
+                end)
+            end
 
             onClick(item, function()
                 if multi then
@@ -1775,14 +1801,16 @@ function Section:Dropdown(text, options, default, cb, multi)
     click.ZIndex = 10
     click.Parent = row
 
-    click.MouseEnter:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
-        tween(row, 0.14, { BackgroundTransparency = 0.3 })
-    end)
-    click.MouseLeave:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
-        tween(row, 0.14, { BackgroundTransparency = 0.55 })
-    end)
+    if not touch then
+        click.MouseEnter:Connect(function()
+            tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
+            tween(row, 0.14, { BackgroundTransparency = 0.3 })
+        end)
+        click.MouseLeave:Connect(function()
+            tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
+            tween(row, 0.14, { BackgroundTransparency = 0.55 })
+        end)
+    end
     onClick(click, open)
 
     if self.tab and self.tab.win then
@@ -2078,14 +2106,16 @@ function Section:ColorPicker(text, default, cb)
     click.ZIndex = 10
     click.Parent = row
 
-    click.MouseEnter:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
-        tween(row, 0.14, { BackgroundTransparency = 0.3 })
-    end)
-    click.MouseLeave:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
-        tween(row, 0.14, { BackgroundTransparency = 0.55 })
-    end)
+    if not touch then
+        click.MouseEnter:Connect(function()
+            tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
+            tween(row, 0.14, { BackgroundTransparency = 0.3 })
+        end)
+        click.MouseLeave:Connect(function()
+            tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
+            tween(row, 0.14, { BackgroundTransparency = 0.55 })
+        end)
+    end
     onClick(click, open)
 
     if self.tab and self.tab.win then
@@ -2162,12 +2192,47 @@ end
 -- chrome helpers used by app.lua
 ----------------------------------------------------------------
 
+-- built on demand so the touch layout stays full height until it is needed
+function UI:_ensureTouchBar()
+    if self.footer then return self.footer end
+    if not self.touch or not self.frame then return nil end
+    local px = function(n) return self:px(n) end
+    local gap = self.contentGap or px(PANEL_GAP)
+    local barH = self.touchBarH or px(60)
+
+    local bar = frame(self.frame, UDim2.new(1, -gap * 2, 0, barH),
+        UDim2.new(0, gap, 1, -barH - gap), P.panel2, 0.55)
+    bar.ZIndex = 4
+    corner(bar, px(RADIUS_PANEL))
+    stroke(bar, P.hairline, 0.88, 1)
+
+    local barPad = padding(bar, px(8), px(7))
+    barPad.Parent = bar
+    local barLayout = Instance.new("UIListLayout")
+    barLayout.FillDirection = Enum.FillDirection.Horizontal
+    barLayout.Padding = UDim.new(0, px(8))
+    barLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    barLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    barLayout.Parent = bar
+
+    self.footer = bar
+    self.footerHorizontal = true
+    self.footerButtons = {}
+
+    if self.content and self.contentTop then
+        self.content.Size = UDim2.new(1, -gap * 2, 1, -(self.contentTop + barH + gap * 2))
+    end
+    return bar
+end
+
 function UI:FooterButton(text, cb, danger)
     local px = function(n) return self:px(n) end
 
     -- desktop: a vertical stack in the sidebar footer
     -- touch: a horizontal action bar across the bottom of the window
-    local parent = self.footer or self.side or self.frame
+    local parent = self.footer
+    if not parent and self.touch then parent = self:_ensureTouchBar() end
+    parent = parent or self.side or self.frame
     local horizontal = self.footerHorizontal == true
 
     local b = Instance.new("TextButton")
@@ -2185,12 +2250,14 @@ function UI:FooterButton(text, cb, danger)
     corner(b, px(RADIUS_ROW))
     stroke(b, danger and P.bad or P.line, 0.86, 1)
 
-    b.MouseEnter:Connect(function()
-        tween(b, 0.14, { BackgroundTransparency = 0.3 })
-    end)
-    b.MouseLeave:Connect(function()
-        tween(b, 0.14, { BackgroundTransparency = 0.55 })
-    end)
+    if not self.touch then
+        b.MouseEnter:Connect(function()
+            tween(b, 0.14, { BackgroundTransparency = 0.3 })
+        end)
+        b.MouseLeave:Connect(function()
+            tween(b, 0.14, { BackgroundTransparency = 0.55 })
+        end)
+    end
     onClick(b, function() self:_cb(cb) end)
 
     if horizontal then
