@@ -282,7 +282,7 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
 
 ## Notes on the game modules
 
-The 64 modules under `src/games/` were audited in this change:
+The 65 modules under `src/games/` were audited in this change:
 
 - every developer/diagnostic entry was removed — diagnostics sections, remote
   loggers, traffic and payload copies, "dump remotes / modules / state",
@@ -312,6 +312,24 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.5.6 — a module for the throw trainer place (120219252362013)**
+
+- new game module `src/games/120219252362013.lua`, listed as "Ugc (throw trainer)":
+  one live line with money, income per second, best income, throw power, the cash
+  multiplier, the plot index and the equipped base skin
+- auto throw replays your own mouse press with an adjustable hold and pause, and
+  it waits while the hub is open — a click that lands on this window would only
+  toggle a button, never fill the meter
+- auto equip best base skin walks the skins you own (or a settable id range) and
+  keeps the one the game scores highest through `BaseSkinCashMultiplier`, then
+  puts the old skin back when nothing beats it
+- auto claim for the training bonus with its own delay, plus one-shot claims for
+  the training bonus and the ring rush reward
+- the server-to-client events (`Throw_*`, `Training_Bonus`, `RingRush_Reward`,
+  `Notify`, `Shop_*`) are only ever received; `Dev_Action` and `AdminAbuse_*` are
+  blocked, and every remote call is throttled to 0.35 s per remote
+- settings (auto throw, hold, pause, skin range, bonus delay) are saved per place
 
 **1.5.5 — a module for the keycap merge place (113823901734705)**
 
