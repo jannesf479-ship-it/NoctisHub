@@ -69,7 +69,11 @@ return function(section, data)
 
     local moveMode = setdata.moveMode == "walk" and "walk" or "teleport"
     local arriveTimeout = math.clamp(tonumber(setdata.arriveTimeout) or 20, 3, 120)
-    local throwWait = math.clamp(tonumber(setdata.throwWait) or 10, 1, 60)
+    local throwWait = math.clamp(tonumber(setdata.throwWait) or 6, 1, 60)
+
+    local preferButton = setdata.preferButton ~= false
+    local throwKeywords = type(setdata.throwKeywords) == "string" and setdata.throwKeywords or "throw,werfen,yeet"
+    local clickPoint = type(setdata.clickPoint) == "string" and setdata.clickPoint or ""
 
     local buyKeywords = type(setdata.buyKeywords) == "string" and setdata.buyKeywords or "buy,upgrade,purchase,unlock"
     local buyRemote = type(setdata.buyRemote) == "string" and setdata.buyRemote or ""
@@ -129,19 +133,29 @@ return function(section, data)
     ----------------------------------------------------------------
 
     local throwFinished = false
+    local meterStarted = false
     local revealWired = 0
+    local meterWired = 0
+
+    local function wireEvent(name, cb)
+        local event = remote(name)
+        if not event then return false end
+
+        local ok = pcall(function()
+            event.OnClientEvent:Connect(cb)
+        end)
+        return ok
+    end
 
     local function wireThrowEvents()
         for _, name in ipairs({ "Throw_MeterRevealed", "Throw_SuperGranted" }) do
-            local event = remote(name)
-            if event then
-                local ok = pcall(function()
-                    event.OnClientEvent:Connect(function()
-                        throwFinished = true
-                    end)
-                end)
-                if ok then revealWired = revealWired + 1 end
+            if wireEvent(name, function() throwFinished = true end) then
+                revealWired = revealWired + 1
             end
+        end
+
+        if wireEvent("Throw_MeterStarted", function() meterStarted = true end) then
+            meterWired = meterWired + 1
         end
     end
 
@@ -213,14 +227,160 @@ return function(section, data)
     end
 
     ----------------------------------------------------------------
-    -- auto throw (replays the player's own click)
+    -- mouse input
+    --
+    -- Executors differ a lot here. VirtualInputManager is what the client
+    -- itself listens to and the most reliable one; mouse1press/mouse1release
+    -- are the usual executor helpers and mouse1click is the last resort. Each
+    -- path is tried in that order and the first one that does not error wins,
+    -- and the console says which one is in use.
     ----------------------------------------------------------------
 
     local warnedInput = false
     local warnedHubOpen = false
+    local warnedNoThrow = false
+    local lastInputBackend = nil
+    local cycleState = "idle"
+
+    local vim
+    do
+        local ok, service = pcall(function() return game:GetService("VirtualInputManager") end)
+        if ok then vim = service end
+    end
+
+    local function hasFunction(name)
+        return type(_G[name]) == "function"
+    end
+
+    local function backendName()
+        if vim then return "VirtualInputManager" end
+        if hasFunction("mouse1press") then return "mouse1press" end
+        if hasFunction("mouse1click") then return "mouse1click" end
+        if hasFunction("keypress") then return "keypress (no mouse)" end
+        return nil
+    end
 
     local function inputReady()
-        return type(mouse1press) == "function" and type(mouse1release) == "function"
+        return backendName() ~= nil
+    end
+
+    local function movePointer(x, y)
+        if hasFunction("mousemoveabs") then
+            if pcall(mousemoveabs, x, y) then return true end
+        end
+        if vim then
+            if pcall(function() vim:SendMouseMoveEvent(x, y, nil) end) then return true end
+        end
+        return false
+    end
+
+    local function pointerDown(x, y)
+        if vim then
+            if pcall(function() vim:SendMouseButtonEvent(x, y, 0, true, game, 0) end) then
+                return "VirtualInputManager"
+            end
+        end
+        if hasFunction("mouse1press") then
+            if pcall(mouse1press) then return "mouse1press" end
+        end
+        return nil
+    end
+
+    local function pointerUp(x, y, usedDown)
+        -- release with the same backend that pressed, so the client never sees
+        -- a button-up without its button-down
+        if usedDown == "mouse1press" and hasFunction("mouse1release") then
+            if pcall(mouse1release) then return "mouse1release" end
+        end
+        if vim then
+            if pcall(function() vim:SendMouseButtonEvent(x, y, 0, false, game, 0) end) then
+                return "VirtualInputManager"
+            end
+        end
+        if hasFunction("mouse1release") then
+            if pcall(mouse1release) then return "mouse1release" end
+        end
+        if hasFunction("mouse1click") then
+            pcall(mouse1click)
+            return "mouse1click"
+        end
+        return nil
+    end
+
+    local function parsePoint(text)
+        local x, y = string.match(text or "", "^%s*([%-%d%.]+)%s*,%s*([%-%d%.]+)%s*$")
+        x, y = tonumber(x), tonumber(y)
+        if not x or not y then return nil end
+        return x, y
+    end
+
+    local function clickCoords()
+        local x, y = parsePoint(clickPoint)
+        if x then return x, y end
+
+        local cam = workspace.CurrentCamera
+        local size
+        pcall(function() size = cam.ViewportSize end)
+        if size then return math.floor(size.X / 2), math.floor(size.Y / 2) end
+        return 640, 360
+    end
+
+    ----------------------------------------------------------------
+    -- buttons in the player's own gui
+    ----------------------------------------------------------------
+
+    local function buttonsMatching(keywordText)
+        local keys = {}
+        for token in string.gmatch(keywordText or "", "[^,;%s]+") do
+            keys[#keys + 1] = string.lower(token)
+        end
+        if #keys == 0 then return {} end
+
+        local out = {}
+        local gui = plr:FindFirstChild("PlayerGui")
+        if not gui then return out end
+
+        local ok, list = pcall(function() return gui:GetDescendants() end)
+        if not ok or type(list) ~= "table" then return out end
+
+        for _, d in ipairs(list) do
+            local isButton = false
+            pcall(function() isButton = d:IsA("GuiButton") end)
+
+            if isButton then
+                local visible, width, height = false, 0, 0
+                pcall(function()
+                    visible = d.Visible and true or false
+                    width = d.AbsoluteSize.X
+                    height = d.AbsoluteSize.Y
+                end)
+
+                if visible and width > 0 and height > 0 then
+                    local haystack = string.lower(tostring(d.Text or "") .. " " .. tostring(d.Name))
+                    for _, key in ipairs(keys) do
+                        if string.find(haystack, key, 1, true) then
+                            out[#out + 1] = d
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        local function buttonY(button)
+            local y = 0
+            pcall(function() y = button.AbsolutePosition.Y end)
+            return y
+        end
+
+        table.sort(out, function(a, b) return buttonY(a) < buttonY(b) end)
+        return out
+    end
+
+    local function throwButton()
+        if not preferButton then return nil end
+        local found = buttonsMatching(throwKeywords)
+        return found[1]
     end
 
     local function hubOpen()
@@ -326,31 +486,64 @@ return function(section, data)
     end
 
     local function awaitThrowEnd()
-        if revealWired == 0 then
+        if revealWired == 0 and meterWired == 0 then
             task.wait(throwPause)
             return
         end
 
-        local deadline = os.clock() + throwWait
-        while not throwFinished and env.NoctisHub == registry and os.clock() < deadline do
+        local clickedAt = os.clock()
+        while not throwFinished and env.NoctisHub == registry and os.clock() - clickedAt < throwWait do
+            -- a meter that never starts means the click never reached the game
+            if meterWired > 0 and not meterStarted and os.clock() - clickedAt > 2 then break end
             task.wait(0.1)
         end
 
-        task.wait(0.15)
+        if not throwFinished and not warnedNoThrow then
+            warnedNoThrow = true
+            print("[NoctisHub] the game never confirmed a throw - set the click point or the throw button keywords")
+        end
+
+        task.wait(0.1)
     end
 
     local function throwOnce()
-        if not inputReady() then
+        local x, y
+        local button = throwButton()
+
+        if button then
+            local pos, size
+            pcall(function()
+                pos = button.AbsolutePosition
+                size = button.AbsoluteSize
+            end)
+
+            if pos and size then
+                x, y = pos.X + size.X / 2, pos.Y + size.Y / 2
+            end
+        end
+
+        if not x then x, y = clickCoords() end
+        if not x then
+            print("[NoctisHub] no click point to work with")
+            return false
+        end
+
+        movePointer(x, y)
+        task.wait(0.05)
+
+        local down = pointerDown(x, y)
+        if not down then
             if not warnedInput then
                 warnedInput = true
-                print("[NoctisHub] this executor has no mouse1press/mouse1release, auto throw needs them")
+                print("[NoctisHub] no mouse input that works in this executor, auto throw cannot click")
             end
             return false
         end
 
-        pcall(mouse1press)
+        lastInputBackend = down
+        warnedInput = false
         task.wait(holdTime)
-        pcall(mouse1release)
+        pointerUp(x, y, down)
         throwCount = throwCount + 1
         return true
     end
@@ -381,8 +574,13 @@ return function(section, data)
 
                     if arrived then
                         throwFinished = false
+                        meterStarted = false
+                        cycleState = button or "click"
+
                         throwOnce()
+                        cycleState = "waiting for the throw"
                         awaitThrowEnd()
+                        cycleState = "idle"
                     else
                         task.wait(0.5)
                     end
@@ -526,69 +724,11 @@ return function(section, data)
     local warnedBuy = false
     local warnedMove = false
 
-    local function buyKeywordList()
-        local out = {}
-        for token in string.gmatch(buyKeywords, "[^,;%s]+") do
-            out[#out + 1] = string.lower(token)
-        end
-        if #out == 0 then out[1] = "buy" end
-        return out
-    end
-
-    local function looksBuyable(text)
-        text = string.lower(text)
-        for _, key in ipairs(buyKeywordList()) do
-            if string.find(text, key, 1, true) then return true end
-        end
-        return false
-    end
-
     local function shopButtons()
-        local out = {}
-        local gui = plr:FindFirstChild("PlayerGui")
-        if not gui then return out end
-
-        local ok, list = pcall(function() return gui:GetDescendants() end)
-        if not ok or type(list) ~= "table" then return out end
-
-        for _, d in ipairs(list) do
-            local isButton = false
-            pcall(function() isButton = d:IsA("GuiButton") end)
-            if isButton then
-                local visible, width, height = false, 0, 0
-                pcall(function()
-                    visible = d.Visible and true or false
-                    width = d.AbsoluteSize.X
-                    height = d.AbsoluteSize.Y
-                end)
-
-                if visible and width > 0 and height > 0
-                    and looksBuyable(tostring(d.Text or "") .. " " .. tostring(d.Name)) then
-                    out[#out + 1] = d
-                end
-            end
-        end
-
-        local function buttonY(button)
-            local y = 0
-            pcall(function() y = button.AbsolutePosition.Y end)
-            return y
-        end
-
-        table.sort(out, function(a, b) return buttonY(a) < buttonY(b) end)
-
-        return out
+        return buttonsMatching(buyKeywords)
     end
 
     local function clickButton(button)
-        if type(mousemoveabs) ~= "function" then
-            if not warnedMove then
-                warnedMove = true
-                print("[NoctisHub] this executor has no mousemoveabs, so shop buttons cannot be clicked")
-            end
-            return false
-        end
-
         local pos, size
         pcall(function()
             pos = button.AbsolutePosition
@@ -596,11 +736,21 @@ return function(section, data)
         end)
         if not pos or not size then return false end
 
-        pcall(mousemoveabs, pos.X + size.X / 2, pos.Y + size.Y / 2)
+        local x, y = pos.X + size.X / 2, pos.Y + size.Y / 2
+        movePointer(x, y)
         task.wait(0.05)
-        pcall(mouse1press)
+
+        local down = pointerDown(x, y)
+        if not down then
+            if not warnedMove then
+                warnedMove = true
+                print("[NoctisHub] no mouse input that works in this executor, shop buttons cannot be clicked")
+            end
+            return false
+        end
+
         task.wait(0.05)
-        pcall(mouse1release)
+        pointerUp(x, y)
         return true
     end
 
@@ -668,6 +818,31 @@ return function(section, data)
         end
     end)
 
+    local cycleRow = elements:Label("Cycle: idle", section, { size = 11 })
+    local cycleLabel = nil
+    if cycleRow then
+        local ok, found = pcall(function() return cycleRow:FindFirstChildWhichIsA("TextLabel") end)
+        if ok then cycleLabel = found end
+    end
+
+    task.spawn(function()
+        while env.NoctisHub == registry do
+            if cycleLabel then
+                local text = "Cycle: " .. cycleState
+                if autoTrain or autoThrow then
+                    text = text .. " | input: " .. tostring(lastInputBackend or backendName() or "none")
+                end
+                pcall(function() cycleLabel.Text = text end)
+            end
+            task.wait(0.5)
+        end
+    end)
+
+    local function inputSummary()
+        return string.format("input %s, throw events %d/%d",
+            tostring(lastInputBackend or backendName() or "none"), revealWired, meterWired)
+    end
+
     ----------------------------------------------------------------
     elements:Label("Training", section)
 
@@ -676,7 +851,12 @@ return function(section, data)
         remember("autoTrain", v)
 
         if v then
-            print("[NoctisHub] auto train on | " .. statusText())
+            print("[NoctisHub] auto train on | " .. inputSummary())
+            if not inputReady() then
+                print("[NoctisHub] this executor exposes no mouse input, auto train cannot throw")
+            end
+            local buttons = buttonsMatching(throwKeywords)
+            print(string.format("[NoctisHub] throw buttons found: %d, click point: %s", #buttons, clickPoint ~= "" and clickPoint or "screen centre"))
         end
     end)
 
@@ -688,7 +868,11 @@ return function(section, data)
             print("[NoctisHub] minimise the hub, otherwise the clicks land on this window")
         end
         if v and not inputReady() then
-            print("[NoctisHub] this executor cannot press the mouse, auto throw will sit still")
+            print("[NoctisHub] this executor exposes no mouse input, auto throw will sit still")
+        end
+
+        if v then
+            print("[NoctisHub] auto throw on | " .. inputSummary())
         end
     end)
 
@@ -779,10 +963,44 @@ return function(section, data)
         remember("arriveTimeout", arriveTimeout)
     end)
 
-    elements:Button("Throw once", section, function()
-        if throwOnce() then
-            print("[NoctisHub] one throw sent (" .. counterText() .. ")")
+    elements:Label("What gets clicked", section)
+
+    elements:Paragraph("By default the module looks for the game's own throw button in your PlayerGui and clicks its centre. If it finds none it clicks the point below, or the middle of the screen when the box is empty.", section)
+
+    elements:Toggle("Click the game's throw button first", section, preferButton, function(v)
+        preferButton = v
+        remember("preferButton", v)
+
+        if v then
+            local buttons = buttonsMatching(throwKeywords)
+            print(string.format("[NoctisHub] %d throw button(s) matched", #buttons))
         end
+    end)
+
+    elements:Textbox("Throw button keywords", section, throwKeywords, function(v)
+        throwKeywords = tostring(v)
+        remember("throwKeywords", throwKeywords)
+    end)
+
+    elements:Textbox("Click point (x, y) - empty = screen centre", section, clickPoint, function(v)
+        local text = tostring(v or "")
+        if text ~= "" and not parsePoint(text) then
+            print("[NoctisHub] that is not x, y - keeping the old click point")
+            return
+        end
+
+        clickPoint = text
+        remember("clickPoint", clickPoint)
+    end)
+
+    elements:Button("Throw once", section, function()
+        task.spawn(function()
+            if throwOnce() then
+                print(string.format("[NoctisHub] one throw via %s (%s)", tostring(lastInputBackend), counterText()))
+            else
+                print("[NoctisHub] throw not sent - " .. inputSummary())
+            end
+        end)
     end)
 
     ----------------------------------------------------------------
@@ -845,11 +1063,13 @@ return function(section, data)
     end)
 
     elements:Button("Buy once now", section, function()
-        if buyOnce() then
-            print("[NoctisHub] buy sent")
-        else
-            print("[NoctisHub] nothing to buy right now")
-        end
+        task.spawn(function()
+            if buyOnce() then
+                print("[NoctisHub] buy sent")
+            else
+                print("[NoctisHub] nothing to buy right now")
+            end
+        end)
     end)
 
     ----------------------------------------------------------------
