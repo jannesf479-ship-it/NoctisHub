@@ -311,6 +311,24 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.1 — rounded panels and a close button you can actually hit**
+
+- fixed: on desktop the sidebar and the content panel were sized with the height
+  that had already been subtracted for the top bar, so both collapsed into a
+  thin strip; the panels now use the space below the header
+- fixed: the version chip sat on top of the minimise button; it now reserves the
+  width the two header controls need before it is placed
+- fixed: the close button could end up half outside the window — 1.4.0 mixed
+  double-scaled frame sizes with single-scaled insets, so a 28 unit button
+  overflowed the edge by 16. Positions are now derived from the button size, so
+  it cannot be clipped, and the window itself is sized in plain design units
+- the close button is bigger (30 units desktop, 44 touch), opaque, stroked and
+  labelled `X`; minimise sits to its left with a real gap
+- every surface is a rounded panel now: 18 unit window radius, and the sidebar,
+  content area, tab strip and touch action bar are 14 unit panels inset by 8
+  units; the header sits straight on the window gradient instead of adding
+  another full-width band
+
 **1.5.0 — responsive rebuild (mobile + PC)**
 
 - `ui.lua` was rewritten from scratch around how Roblox UI actually scales: a
