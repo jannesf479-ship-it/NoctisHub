@@ -157,6 +157,11 @@ local DESIGN_W, DESIGN_H = 1280, 720
 local MIN_SCALE, MAX_SCALE = 0.55, 1.6
 
 local RADIUS_CARD, RADIUS_ROW = 12, 10
+local RADIUS_PANEL, RADIUS_WIN = 14, 18
+local PANEL_GAP = 8           -- gap between the window edge and its panels
+local WIN_MAX_W, WIN_MAX_H = 1000, 660
+local WIN_MARGIN_W = 28       -- free space around the floating window
+local WIN_MARGIN_TOUCH = 5    -- phones get the whole screen
 
 local UI = {}
 UI.palette = P
@@ -476,20 +481,21 @@ function UI:_build()
     local px = function(n) return self:px(n) end
 
     -- window ------------------------------------------------------
+    -- design units, not px(): the window is the reference its children inset from
     local winW, winH
     if touch then
-        winW = root.Size.X.Offset - px(10)
-        winH = root.Size.Y.Offset - px(10)
+        winW = root.Size.X.Offset - WIN_MARGIN_TOUCH * 2
+        winH = root.Size.Y.Offset - WIN_MARGIN_TOUCH * 2
     else
-        winW = math.min(1000, root.Size.X.Offset - px(60))
-        winH = math.min(660, root.Size.Y.Offset - px(60))
+        winW = math.min(WIN_MAX_W, root.Size.X.Offset - WIN_MARGIN_W * 2)
+        winH = math.min(WIN_MAX_H, root.Size.Y.Offset - WIN_MARGIN_W * 2)
     end
 
     local win = frame(root, UDim2.fromOffset(winW, winH), UDim2.new(0.5, 0, 0.5, 0), P.panel, 0.02)
     win.AnchorPoint = Vector2.new(0.5, 0.5)
     win.ClipsDescendants = true
     win.ZIndex = 3
-    corner(win, px(RADIUS_CARD + 2))
+    corner(win, px(RADIUS_WIN))
     local winStroke = stroke(win, P.hairline, 0.8, 1)
     self.frame = win
     self.winStroke = winStroke
@@ -503,9 +509,15 @@ function UI:_build()
 
     -- top bar -----------------------------------------------------
     local topH = touch and px(TOPBAR_H + 4) or px(TOPBAR_H)
-    local top = frame(win, UDim2.new(1, 0, 0, topH), UDim2.new(0, 0, 0, 0), P.panel2, 0.35)
+    -- header sits straight on the window gradient: the panels below carry the
+    -- structure now, so a full-width band would only add another rectangle
+    local top = frame(win, UDim2.new(1, 0, 0, topH), UDim2.new(0, 0, 0, 0), P.panel2, 1)
     top.ZIndex = 4
     self.top = top
+
+    local buttonSize = touch and px(44) or px(30)
+    local ctrlInset = px(12)
+    local ctrlGap = px(8)
 
     local dot = frame(top, UDim2.new(0, px(8), 0, px(8)), UDim2.new(0, px(18), 0.5, -px(4)), P.accent, 0)
     dot.ZIndex = 6
@@ -517,66 +529,75 @@ function UI:_build()
     title.Size = UDim2.new(0.5, 0, 1, 0)
     title.ZIndex = 6
 
-    local subtitle = label(top, self.mode == "mobile" and "touch layout" or "desktop layout",
-        px(11), P.mute, FONT)
-    subtitle.Position = UDim2.new(0, px(34 + 96), 0, 0)
-    subtitle.Size = UDim2.new(0, px(120), 1, 0)
-    subtitle.ZIndex = 6
+    if not touch then
+        local subtitle = label(top, "desktop layout", px(11), P.mute, FONT)
+        subtitle.Position = UDim2.new(0, px(34 + 96), 0, 0)
+        subtitle.Size = UDim2.new(0, px(120), 1, 0)
+        subtitle.ZIndex = 6
+    end
 
     if self.version ~= "" then
-        local chip = frame(top, UDim2.new(0, px(58), 0, px(20)), UDim2.new(1, -px(126), 0.5, -px(10)),
-            P.accent, 0.82)
+        local chipW = px(58)
+        local reserved = ctrlInset + buttonSize * 2 + ctrlGap + px(10)
+        local chip = frame(top, UDim2.new(0, chipW, 0, px(20)),
+            UDim2.new(1, -(reserved + chipW), 0.5, -px(10)), P.accent, 0.82)
         chip.ZIndex = 6
         corner(chip, px(6))
         local cl = label(chip, "v" .. self.version, px(11), P.accent, FONT_B, Enum.TextXAlignment.Center)
         cl.ZIndex = 7
     end
 
-    local buttonSize = touch and px(44) or px(26)
-
-    local function windowButton(glyph, offset, color, cb)
+    -- the right inset is measured from the window edge and includes the button,
+    -- so the control can never end up half outside the clipped window
+    local function windowButton(glyph, rightInset, color, cb)
         local b = Instance.new("TextButton")
         b.Size = UDim2.fromOffset(buttonSize, buttonSize)
-        b.Position = UDim2.new(1, -offset, 0.5, -buttonSize / 2)
-        b.BackgroundColor3 = P.card
-        b.BackgroundTransparency = 0.55
+        b.AnchorPoint = Vector2.new(0, 0)
+        b.Position = UDim2.new(1, -(rightInset + buttonSize), 0.5, -buttonSize / 2)
+        b.BackgroundColor3 = P.base
+        b.BackgroundTransparency = 0.18
         b.BorderSizePixel = 0
         b.Text = glyph
         b.Font = FONT_B
-        b.TextSize = touch and px(18) or px(15)
+        b.TextSize = px(touch and 20 or 17)
         b.TextColor3 = color
         b.AutoButtonColor = false
-        b.ZIndex = 7
+        b.ZIndex = 9
         b.Parent = top
-        corner(b, px(9))
+        corner(b, px(10))
+        local bs = stroke(b, color, 0.5, 1)
 
         b.MouseEnter:Connect(function()
-            tween(b, 0.14, { BackgroundTransparency = 0.25 })
+            tween(b, 0.14, { BackgroundTransparency = 0.05 })
+            tween(bs, 0.14, { Transparency = 0.2 })
             tweenColor(b, 0.14, "TextColor3", P.text)
         end)
         b.MouseLeave:Connect(function()
-            tween(b, 0.14, { BackgroundTransparency = 0.55 })
+            tween(b, 0.14, { BackgroundTransparency = 0.18 })
+            tween(bs, 0.14, { Transparency = 0.5 })
             tweenColor(b, 0.14, "TextColor3", color)
         end)
         onClick(b, cb)
         return b
     end
 
-    self.closeBtn = windowButton("x", px(12), P.bad, function()
-        if self.onClose then self.onClose() else self:Destroy() end
-    end)
-    self.minBtn = windowButton("-", touch and px(58) or px(44), P.dim, function()
+    self.minBtn = windowButton("-", ctrlInset + buttonSize + ctrlGap, P.dim, function()
         self:Minimize()
+    end)
+    self.closeBtn = windowButton("X", ctrlInset, P.bad, function()
+        if self.onClose then self.onClose() else self:Destroy() end
     end)
 
     -- body: sidebar + content on desktop, tabs on top + content on touch
     local bodyY = topH
-    local bodyH = winH - topH
 
     local content
     if touch then
+        local gap = px(PANEL_GAP)
         local stripH = px(56)
-        local strip = frame(win, UDim2.new(1, 0, 0, stripH), UDim2.new(0, 0, 0, bodyY), P.panel2, 0.55)
+        local strip = frame(win, UDim2.new(1, -gap * 2, 0, stripH), UDim2.new(0, gap, 0, bodyY + px(4)),
+            P.panel2, 0.55)
+        corner(strip, px(RADIUS_PANEL))
         strip.ZIndex = 4
         strip.ClipsDescendants = true
         self.strip = strip
@@ -607,16 +628,21 @@ function UI:_build()
 
         local contentPad = px(6)
         local barH = px(60)
-        content = frame(win, UDim2.new(1, -contentPad * 2, 1, -(bodyY + stripH + contentPad * 2 + barH)),
-            UDim2.new(0, contentPad, 0, bodyY + stripH + contentPad), P.panel, 1)
+        local topOfContent = bodyY + px(4) + stripH + gap
+        content = frame(win,
+            UDim2.new(1, -gap * 2, 1, -(topOfContent + barH + gap * 2)),
+            UDim2.new(0, gap, 0, topOfContent), P.panel, 0.15)
         content.ZIndex = 4
+        corner(content, px(RADIUS_PANEL))
+        stroke(content, P.hairline, 0.88, 1)
         self.content = content
         self.contentPad = contentPad
 
-        local bar = frame(win, UDim2.new(1, 0, 0, barH), UDim2.new(0, 0, 1, -barH), P.panel2, 0.55)
+        local bar = frame(win, UDim2.new(1, -gap * 2, 0, barH), UDim2.new(0, gap, 1, -barH - gap),
+            P.panel2, 0.55)
         bar.ZIndex = 4
-        local barLine = frame(bar, UDim2.new(1, 0, 0, 1), nil, P.hairline, 0.72)
-        barLine.ZIndex = 6
+        corner(bar, px(RADIUS_PANEL))
+        stroke(bar, P.hairline, 0.88, 1)
         local barPad = Instance.new("UIPadding")
         barPad.PaddingLeft = UDim.new(0, px(8))
         barPad.PaddingRight = UDim.new(0, px(8))
@@ -633,12 +659,14 @@ function UI:_build()
         self.footerHorizontal = true
         self.footerButtons = self.footerButtons or {}
     else
-        local side = frame(win, UDim2.new(0, px(SIDEBAR_W), 1, -bodyH), UDim2.new(0, 0, 0, bodyY), P.base, 0.45)
+        local gap = px(PANEL_GAP)
+        local sideW = px(SIDEBAR_W)
+        local side = frame(win, UDim2.new(0, sideW, 1, -bodyY - gap * 2),
+            UDim2.new(0, gap, 0, bodyY + gap), P.base, 0.28)
         side.ZIndex = 4
+        corner(side, px(RADIUS_PANEL))
+        stroke(side, P.hairline, 0.88, 1)
         self.side = side
-
-        local sideLine = frame(win, UDim2.new(0, 1, 1, -bodyH), UDim2.new(0, px(SIDEBAR_W), 0, bodyY), P.hairline, 0.7)
-        sideLine.ZIndex = 5
 
         local nav = frame(side, UDim2.new(1, -px(16), 0, 0), UDim2.new(0, px(8), 0, px(10)), P.base, 1)
         nav.BackgroundTransparency = 1
@@ -654,12 +682,13 @@ function UI:_build()
         self.footerHorizontal = false
         self.footerButtons = self.footerButtons or {}
 
-        content = frame(win, UDim2.new(1, -px(SIDEBAR_W), 1, -bodyH), UDim2.new(0, px(SIDEBAR_W), 0, bodyY),
-            P.panel, 1)
-        content.BackgroundTransparency = 1
+        content = frame(win, UDim2.new(1, -sideW - gap * 2, 1, -bodyY - gap * 2),
+            UDim2.new(0, sideW + gap, 0, bodyY + gap), P.panel2, 0.28)
         content.ZIndex = 4
+        corner(content, px(RADIUS_PANEL))
+        stroke(content, P.hairline, 0.88, 1)
         self.content = content
-        self.contentPad = 0
+        self.contentPad = gap
     end
 
     -- overlay for dropdowns / popups
@@ -767,14 +796,13 @@ function UI:RefreshScale()
 
     self.root.Size = UDim2.fromOffset(vp.X / self.scale, vp.Y / self.scale)
 
-    local px = function(n) return self:px(n) end
     local winW, winH
     if self.touch then
-        winW = self.root.Size.X.Offset - px(10)
-        winH = self.root.Size.Y.Offset - px(10)
+        winW = self.root.Size.X.Offset - WIN_MARGIN_TOUCH * 2
+        winH = self.root.Size.Y.Offset - WIN_MARGIN_TOUCH * 2
     else
-        winW = math.min(1000, self.root.Size.X.Offset - px(60))
-        winH = math.min(660, self.root.Size.Y.Offset - px(60))
+        winW = math.min(WIN_MAX_W, self.root.Size.X.Offset - WIN_MARGIN_W * 2)
+        winH = math.min(WIN_MAX_H, self.root.Size.Y.Offset - WIN_MARGIN_W * 2)
     end
 
     if self.frame and not self.minimized then
@@ -1028,7 +1056,9 @@ function UI:Tab(name)
     page.ZIndex = 4
 
     local scroll = Instance.new("ScrollingFrame")
-    scroll.Size = UDim2.new(1, 0, 1, 0)
+    local pad = self.contentPad or 0
+    scroll.Size = UDim2.new(1, -pad * 2, 1, -pad * 2)
+    scroll.Position = UDim2.new(0, pad, 0, pad)
     scroll.BackgroundTransparency = 1
     scroll.BorderSizePixel = 0
     scroll.ScrollBarThickness = px(4)
