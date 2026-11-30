@@ -25,7 +25,8 @@ return function(Noctis)
     local win = UI.new({
         title = "NoctisHub",
         version = Noctis.version,
-        size = UDim2.new(0, 664, 0, 456),
+        theme = Noctis.getconfig("ui_theme") or "Frost",
+        scale = Noctis.getconfig("ui_scale"),
     })
     Noctis.win = win
 
@@ -73,7 +74,7 @@ return function(Noctis)
 
     local home = win:Tab("Home")
     local hero = home:Section("Welcome")
-    hero:Headline("NoctisHub", "liquid blue build " .. tostring(Noctis.version))
+    hero:Headline("NoctisHub", "daylight build " .. tostring(Noctis.version))
     hero:Label("Executor: " .. tostring(Noctis.executor))
     hero:Label("Server place id: " .. tostring(game.PlaceId))
     hero:Label("Game modules: " .. tostring(Noctis.gameCount or 0) .. " supported")
@@ -462,57 +463,163 @@ return function(Noctis)
 
     local toolsTab = win:Tab("Tools")
     local dumpSec = toolsTab:Section("Dumper")
-    dumpSec:Label("Builds a compact report of remotes, prompts, tools and your own stats.", { size = 11 })
-    dumpSec:Label("The full text goes to NoctisHub/dumps and to your clipboard.", { size = 11 })
 
-    local detail = Noctis.getconfig("dump_detail") or "Standard"
-    local withServices = Noctis.getconfig("dump_services") or false
+    dumpSec:Label("Scans the running game and writes the report to NoctisHub/dumps.", { size = 12 })
+    dumpSec:Label("Quick gives you a fast overview, Everything gives you the full instance tree.", { size = 11 })
 
-    local detailHandle = dumpSec:Dropdown("Detail", { "Compact", "Standard", "Full" }, detail, function(v)
-        detail = v
-        Noctis.setconfig("dump_detail", v)
+    local function contains(list, value)
+        for _, entry in ipairs(list or {}) do
+            if entry == value then return true end
+        end
+        return false
+    end
+
+    local dumper = Noctis.loadDumper()
+    local modeNames = (dumper and dumper.modeList and dumper.modeList())
+        or { "Quick", "Standard", "Full", "Everything" }
+
+    local mode = Noctis.getconfig("dump_mode") or "Standard"
+    if not contains(modeNames, mode) then mode = "Standard" end
+
+    local overrides = Noctis.getconfig("dump_overrides")
+    if type(overrides) ~= "table" then overrides = {} end
+
+    local SECTION_INFO = {
+        { key = "workspace", label = "Workspace tree" },
+        { key = "replicated", label = "ReplicatedStorage" },
+        { key = "scripts", label = "Scripts" },
+        { key = "gui", label = "PlayerGui" },
+        { key = "services", label = "Service tree" },
+        { key = "players", label = "Players" },
+        { key = "values", label = "Your values" },
+        { key = "tools", label = "Tools" },
+        { key = "clicks", label = "Click detectors" },
+        { key = "lighting", label = "Lighting" },
+        { key = "attributes", label = "Attributes" },
+    }
+
+    local function baseSections(m)
+        if dumper and dumper.defaults then
+            local ok, sections = pcall(dumper.defaults, m)
+            if ok and type(sections) == "table" and sections.remotes ~= nil then
+                return sections
+            end
+        end
+        return { remotes = true, prompts = true }
+    end
+
+    local modeNote = dumpSec:Note("mode: " .. (dumper and dumper.describe and dumper.describe(mode) or "standard scan"), { size = 11 })
+
+    local toggles = {}
+    local function syncToggles()
+        local base = baseSections(mode)
+        for _, info in ipairs(SECTION_INFO) do
+            local handle = toggles[info.key]
+            if handle then
+                local value = overrides[info.key]
+                if value == nil then value = base[info.key] == true end
+                handle:Set(value, true)
+            end
+        end
+    end
+
+    dumpSec:Dropdown("Mode", modeNames, mode, function(value)
+        mode = value
+        overrides = {}
+        Noctis.setconfig("dump_mode", mode)
+        Noctis.setconfig("dump_overrides", overrides)
+        if dumper and dumper.describe then
+            modeNote.Text = "mode: " .. dumper.describe(mode)
+        else
+            modeNote.Text = "mode: " .. mode
+        end
+        syncToggles()
     end)
 
-    dumpSec:Toggle("Include service tree", withServices, function(v)
-        withServices = v
-        Noctis.setconfig("dump_services", v)
-    end)
+    local status = dumpSec:Note("no dump yet", { size = 11 })
 
-    dumpSec:Button("Dump this game", function()
-        local dumper = Noctis.loadDumper()
-        if not dumper then
+    local toggleSec = toolsTab:Section("Dump sections")
+    toggleSec:Label("These follow the mode. Flip one and it stays flipped for that mode.", { size = 11 })
+
+    for _, info in ipairs(SECTION_INFO) do
+        local key = info.key
+        local base = baseSections(mode)
+        local initial = overrides[key]
+        if initial == nil then initial = base[key] == true end
+
+        toggles[key] = toggleSec:Toggle(info.label, initial, function(value)
+            if value == (baseSections(mode)[key] == true) then
+                overrides[key] = nil
+            else
+                overrides[key] = value
+            end
+            Noctis.setconfig("dump_overrides", overrides)
+        end)
+    end
+
+    local actionSec = toolsTab:Section("Run")
+
+    actionSec:Button("Dump this game", function()
+        local mod = Noctis.loadDumper()
+        if not mod then
             app.notify("Dumper missing", "Could not load dumper.lua", "error")
             return
         end
 
-        local ok, text, info = pcall(dumper.run, {
-            detail = detail,
-            services = withServices,
-        })
+        local sections = {}
+        for _, info in ipairs(SECTION_INFO) do
+            if overrides[info.key] ~= nil then
+                sections[info.key] = overrides[info.key]
+            end
+        end
 
-        if not ok then
-            app.notify("Dump failed", tostring(text), "error")
+        status.Text = "scanning with " .. mode .. " ..."
+        app.notify("Dump started", mode .. " scan running", "info")
+
+        task.spawn(function()
+            local ok, text, info = pcall(mod.run, {
+                mode = mode,
+                sections = sections,
+                version = tostring(Noctis.version or ""),
+            })
+
+            if not ok then
+                status.Text = "failed: " .. tostring(text)
+                app.notify("Dump failed", tostring(text), "error")
+                return
+            end
+
+            local path = "NoctisHub/dumps/" .. place .. ".txt"
+            pcall(function()
+                if not isfolder("NoctisHub/dumps") then makefolder("NoctisHub/dumps") end
+                writefile(path, text)
+            end)
+            pcall(setclipboard, text)
+
+            print(string.format(
+                "[NoctisHub] dump (%s): %d lines | %d instances | %d remotes | %d prompts | %d ms",
+                mode, info.lines, info.instances, info.remotes, info.prompts, info.ms
+            ))
+            print("[NoctisHub] saved to " .. path .. " and copied to clipboard")
+
+            status.Text = string.format(
+                "%s: %d lines, %d instances, %d remotes, %d prompts%s - saved and copied",
+                mode, info.lines, info.instances, info.remotes, info.prompts,
+                info.truncated and " (capped)" or ""
+            )
+            app.notify("Dump ready", string.format("%d lines, %d remotes", info.lines, info.remotes), "success")
+        end)
+    end)
+
+    actionSec:Button("Copy path under mouse", function()
+        local mouse = UserInputService:GetMouseLocation()
+        local cam = workspace.CurrentCamera
+        if not cam then
+            app.notify("No camera", "workspace.CurrentCamera is nil", "warn")
             return
         end
 
-        local path = "NoctisHub/dumps/" .. place .. ".txt"
-        pcall(function()
-            if not isfolder("NoctisHub/dumps") then makefolder("NoctisHub/dumps") end
-            writefile(path, text)
-        end)
-        pcall(setclipboard, text)
-
-        print(string.format(
-            "[NoctisHub] dump: %d lines | %d remotes | %d prompts | %d tools",
-            info.lines, info.remotes, info.prompts, info.tools
-        ))
-        print("[NoctisHub] saved to " .. path .. " and copied to clipboard")
-        app.notify("Dump ready", string.format("%d lines, %d remotes", info.lines, info.remotes), "success")
-    end)
-
-    dumpSec:Button("Copy path under mouse", function()
-        local mouse = UserInputService:GetMouseLocation()
-        local ray = workspace.CurrentCamera:ViewportPointToRay(mouse.X, mouse.Y)
+        local ray = cam:ViewportPointToRay(mouse.X, mouse.Y)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = { LP.Character }
@@ -533,6 +640,26 @@ return function(Noctis)
     local settings = win:Tab("Settings")
 
     local uiSec = settings:Section("Interface")
+
+    local themeNames = (UI.themeNames and UI.themeNames()) or { "Frost", "Steel" }
+    uiSec:Dropdown("Theme", themeNames, win.theme or "Frost", function(value)
+        Noctis.setconfig("ui_theme", value)
+        app.notify("Theme saved", value .. " - press Reload UI to see it", "info")
+    end)
+
+    uiSec:Slider("UI scale", 0.8, 1.5, win:GetScale(), function(value)
+        local rounded = math.floor(value * 100 + 0.5) / 100
+        win:SetScale(rounded)
+        Noctis.setconfig("ui_scale", rounded)
+    end)
+
+    uiSec:Button("Reload UI", function()
+        app.notify("Reloading", "NoctisHub restarts in a moment", "info")
+        task.delay(0.2, function()
+            Noctis.reload()
+        end)
+    end)
+
     uiSec:Keybind("Menu key", Enum.KeyCode.RightShift, function(key)
         if key then
             win:SetToggleKey(key)

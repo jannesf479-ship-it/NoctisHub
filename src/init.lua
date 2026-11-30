@@ -13,7 +13,7 @@
         per-place flag file keeps it from coming back on rejoin
 ]]
 
-local VERSION = "1.0.0"
+local VERSION = "1.1.0"
 local NAME = "NoctisHub"
 local CONFIG_PATH = "NoctisHub/Config.json"
 local BLOCK_PATH = "NoctisHub/blocked_" .. tostring(game.PlaceId) .. ".flag"
@@ -49,8 +49,8 @@ local DEFAULTS = {
     persist = false,
     block_autoexec = true,
     menu_key = "RightShift",
-    dump_detail = "Standard",
-    dump_services = false,
+    ui_theme = "Frost",
+    dump_mode = "Standard",
     hide_3d = false,
     rejoin_on_kick = false,
 }
@@ -180,6 +180,32 @@ function Noctis.resetConfig()
     config = copyDefaults()
     Noctis.config = config
     pcall(function() delfile(CONFIG_PATH) end)
+end
+
+-- unload + boot again from the same source, so a theme or scale change shows
+-- up without the user pasting the loader a second time
+function Noctis.reload()
+    local src = (type(getgenv) == "function" and getgenv().NoctisHubSource) or Noctis.src
+    pcall(Noctis.unload, { quiet = true, block = false })
+    task.spawn(function()
+        task.wait(0.15)
+        local ok, body = pcall(function()
+            return game:HttpGet(src .. "init.lua?nh=" .. tostring(math.floor(tick() * 100)))
+        end)
+        if not ok or type(body) ~= "string" or body == "" then
+            warn("[NoctisHub] reload failed: " .. tostring(body))
+            return
+        end
+        local fn, err = loadstring(body)
+        if not fn then
+            warn("[NoctisHub] reload failed: " .. tostring(err))
+            return
+        end
+        local ran, result = pcall(fn)
+        if not ran then
+            warn("[NoctisHub] reload failed: " .. tostring(result))
+        end
+    end)
 end
 
 ----------------------------------------------------------------
