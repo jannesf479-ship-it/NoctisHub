@@ -14,7 +14,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/jannesf479-ship-it/No
 
 ## What it looks like
 
-A single 664×456 glass window, dark navy with drifting blue gradients:
+A single 760×540 glass window with drifting blue gradients, in a light *Frost*
+theme by default (a *Steel* dark theme is one dropdown away in Settings):
 
 | Tab | Contents |
 | --- | --- |
@@ -22,15 +23,21 @@ A single 664×456 glass window, dark navy with drifting blue gradients:
 | **Player** | flight, noclip, infinite jump, walk speed, jump power, gravity, anti-AFK, fullbright, 3D-render toggle, kick-rejoin, teleports |
 | **Game** | the module for the current place, or a "not supported" card |
 | **Games** | searchable list of every supported place, one click to join |
-| **Tools** | dumper: remotes, prompts, tools, your values |
-| **Settings** | menu key, persistence, auto-execute block, config reset, unload |
+| **Tools** | dumper: modes, per-section toggles, full-game scan |
+| **Settings** | theme, UI scale, reload, menu key, persistence, auto-execute block, config reset, unload |
 
 The window can be dragged anywhere, minimised to a small glass pill (text only —
 there is no image icon anywhere in the UI), and reopened with `RightShift`.
 
-Every control is animated: buttons ripple, toggles slide, sliders track the
-mouse, the window's gradient slowly drifts so the blue looks liquid rather than
-flat.
+Sizing is resolution independent: every measurement is authored against a 900px
+design height and then scaled into a root frame with a `UIScale`, which never
+shrinks below 1.0 — so type stays readable on a 720p laptop instead of turning
+into 10px smudge. *UI scale* in Settings adjusts it live (1.0–1.5) and is saved.
+
+Every control is animated: the window grows in, tabs slide sideways with their
+sections fading in stagger order, buttons ripple and lift, toggles spring, the
+slider knob follows the pointer, a light sheen sweeps across the window, the
+background gradient drifts, and toasts slide in with a timer bar.
 
 ---
 
@@ -52,21 +59,33 @@ flat.
 
 ### Tools
 
-The dumper is intentionally small. It reports what you actually need to write a
-module, grouped and de-duplicated:
+The dumper walks the live game and writes one plain-text report. Four modes pick
+depth and budget; every section can be flipped on or off on top of the mode:
 
-- header: place, job id, executor, detail level
-- player: name, display name, user id, account age, team
-- character: health, walk speed, jump power
+| Mode | What it scans |
+| --- | --- |
+| **Quick** | counts, remotes, prompts — the "what does this game use" pass |
+| **Standard** | adds the workspace tree, tools, players and your own values |
+| **Full** | adds `ReplicatedStorage`, scripts, guis, click detectors, services |
+| **Everything** | unlimited depth, attributes on every instance, lighting, everything above |
+
+What lands in the file:
+
+- header: place, job id, executor, mode, timestamp
+- summary: instances, parts, models, remotes, prompts, scripts, players, values
+- **workspace** — the real instance tree with class names, `ValueBase` values,
+  prompt text, part sizes and attributes
+- **ReplicatedStorage** — the same tree, where the remotes usually live
 - **remotes** — every `RemoteEvent`, `RemoteFunction` and `UnreliableRemoteEvent`
-  under `ReplicatedStorage`, grouped by parent folder
-- **proximity prompts** — action text, object text, hold duration, enabled state
-- **tools** — backpack and equipped
-- **your values** — leaderstats and player attributes (Full detail only)
+  (plus bindables), grouped by parent folder
+- **prompts / click detectors** — action text, hold time, reach, enabled state
+- **scripts** — every `Script`, `LocalScript` and `ModuleScript` path
+- **PlayerGui / CoreGui**, **players** (name, id, team, distance, ping),
+  **your values**, **tools**, **lighting**, **service tree**
 
-`Compact` / `Standard` / `Full` control how far it walks the tree and how many
-entries it lists. Output is written to `NoctisHub/dumps/<placeId>.txt` and copied
-to your clipboard; the console only gets a one-line summary.
+Output is written to `NoctisHub/dumps/<placeId>.txt` and copied to your
+clipboard; the console only gets a one-line summary. Long scans run off the UI
+thread, so the window keeps responding while it walks a 50k-instance map.
 
 "Copy path under mouse" raycasts from the cursor and puts the full instance path
 on your clipboard — the fastest way to find a part without scrolling a dump.
@@ -191,8 +210,9 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
     "persist": false,
     "block_autoexec": true,
     "menu_key": "RightShift",
-    "dump_detail": "Standard",
-    "dump_services": false,
+    "ui_theme": "Frost",
+    "ui_scale": 1.2,
+    "dump_mode": "Standard",
     "hide_3d": false,
     "rejoin_on_kick": false
   },
@@ -250,6 +270,21 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.1.0 — daylight UI and a real dumper**
+
+- GUI rebuilt again: every size now derived from a 900px design height behind a
+  `UIScale` (never below 1.0), so type and spacing stay proportional and legible
+  at any resolution; window 760×540
+- two themes — **Frost** (light, default) and **Steel** (dark) — plus a live
+  *UI scale* slider and a *Reload UI* button that restarts the hub in place
+- new motion: window grow-in, staggered section fades, tab slides, ripples,
+  spring toggles, swept sheen, drifting gradients, toasts with timer bars
+- dumper rewritten: full-game scan (workspace tree, `ReplicatedStorage`, GUI,
+  services, scripts, attributes, lighting) with four modes — Quick / Standard /
+  Full / Everything — and per-section toggles
+- text handling: labels truncate instead of squashing, wrapped paragraphs get
+  the height they actually need
 
 **1.0.0 — NoctisHub rewrite**
 
