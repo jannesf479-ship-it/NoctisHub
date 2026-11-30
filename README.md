@@ -313,6 +313,30 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.10 — auto throw and auto train rebuilt around real input (120219252362013)**
+
+- the throw used to be `mouse1press`/`mouse1release` only. Plenty of executors do
+  not expose those, so nothing happened. Input is now tried in layers and the
+  first one that does not error wins: `VirtualInputManager` mouse button events,
+  then `mouse1press`/`mouse1release`, then `mouse1click`. The button-up is always
+  sent with the backend that pressed
+- the click no longer lands blindly on the cursor: the module first looks for the
+  game's own throw button in `PlayerGui` (keywords `throw,werfen,yeet`), clicks
+  its centre, and only falls back to a click point — a textbox in screen pixels,
+  empty = centre of the viewport
+- the cycle line under the stats shows what the loop is doing right now
+  (`throw`, `waiting for the throw`, `idle`) and which input backend is in use,
+  so a dead loop is visible instead of silent
+- auto train is rebuilt on the same throwing core: go to the spot (teleport or
+  walk), throw, wait for `Throw_MeterRevealed`, repeat — and the wait now gives up
+  after 2 s when `Throw_MeterStarted` never arrives, instead of sitting out the
+  full timeout
+- the console reports input backend, how many throw buttons were found and
+  whether the place exposes the throw events when the toggles go on
+- one-shot buttons run on their own thread, so "Throw once" and "Buy once now"
+  cannot stall the widget callback
+- new settings: `preferButton`, `throwKeywords`, `clickPoint`
+
 **1.5.9 — auto train waits for the throw, teleport or walk to the spot (120219252362013)**
 
 - the throw loop is now one cycle per throw: go to the spot, throw, then wait until
