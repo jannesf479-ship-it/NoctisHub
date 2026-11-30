@@ -313,6 +313,22 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.9 — auto train waits for the throw, teleport or walk to the spot (120219252362013)**
+
+- the throw loop is now one cycle per throw: go to the spot, throw, then wait until
+  the game itself reports the throw as finished before the next one. That signal
+  is `Throw_MeterRevealed` (and `Throw_SuperGranted`), both server-to-client, so
+  the module only listens; a "max wait" textbox (default 10 s) keeps it moving if
+  the answer never comes, and if the place has neither event the old fixed pause
+  is used instead
+- "How to get there" dropdown: **Teleport** keeps the CFrame jump, **Walk** sends
+  `Humanoid:MoveTo` until the character is within 3 studs of the spot, with a walk
+  timeout (default 20 s) and a stop call once it arrives
+- the toggle is now "Go to the throw spot first" and the button "Go to the throw
+  spot now"; both follow the selected mode
+- new settings: `moveMode`, `throwWait`, `arriveTimeout` (old `teleportThrow` is
+  still understood)
+
 **1.5.8 — auto throw teleports to the throw spot first (120219252362013)**
 
 - the throw loop now walks the character to a saved spot before every throw, so

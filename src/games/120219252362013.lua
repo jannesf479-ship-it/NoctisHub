@@ -63,8 +63,13 @@ return function(section, data)
     local throwLimit = math.clamp(math.floor(tonumber(setdata.throwLimit) or 20), 0, 100000)
     local buyDelay = math.clamp(tonumber(setdata.buyDelay) or 2, 0.5, 30)
 
-    local teleportThrow = setdata.teleportThrow ~= false
+    local goToSpotFirst = setdata.goToSpotFirst ~= false
+    if setdata.teleportThrow == false then goToSpotFirst = false end
     local throwSpot = type(setdata.throwSpot) == "string" and setdata.throwSpot or "0, 5.539999485015869, -45"
+
+    local moveMode = setdata.moveMode == "walk" and "walk" or "teleport"
+    local arriveTimeout = math.clamp(tonumber(setdata.arriveTimeout) or 20, 3, 120)
+    local throwWait = math.clamp(tonumber(setdata.throwWait) or 10, 1, 60)
 
     local buyKeywords = type(setdata.buyKeywords) == "string" and setdata.buyKeywords or "buy,upgrade,purchase,unlock"
     local buyRemote = type(setdata.buyRemote) == "string" and setdata.buyRemote or ""
@@ -114,6 +119,33 @@ return function(section, data)
         end
         return ok
     end
+
+    ----------------------------------------------------------------
+    -- when is a throw done?
+    --
+    -- The place already tells the client: Throw_MeterRevealed (and
+    -- Throw_SuperGranted for the boosted one) arrive after the server resolved
+    -- the throw. Those are server-to-client events, so we only listen.
+    ----------------------------------------------------------------
+
+    local throwFinished = false
+    local revealWired = 0
+
+    local function wireThrowEvents()
+        for _, name in ipairs({ "Throw_MeterRevealed", "Throw_SuperGranted" }) do
+            local event = remote(name)
+            if event then
+                local ok = pcall(function()
+                    event.OnClientEvent:Connect(function()
+                        throwFinished = true
+                    end)
+                end)
+                if ok then revealWired = revealWired + 1 end
+            end
+        end
+    end
+
+    wireThrowEvents()
 
     ----------------------------------------------------------------
     -- state
@@ -244,6 +276,69 @@ return function(section, data)
         return moved
     end
 
+    local function walkToSpot()
+        local target = parseSpot(throwSpot)
+        if not target then
+            print("[NoctisHub] throw spot is not three numbers, skipping the walk")
+            return false
+        end
+
+        local char = plr.Character
+        if not char then
+            print("[NoctisHub] no character to walk yet")
+            return false
+        end
+
+        local hum
+        pcall(function() hum = char:FindFirstChildWhichIsA("Humanoid") end)
+
+        local root = characterRoot()
+        if not hum or not root then
+            print("[NoctisHub] no humanoid to walk with")
+            return false
+        end
+
+        local function flatDistance()
+            local p = root.Position
+            local dx, dz = p.X - target.X, p.Z - target.Z
+            return math.sqrt(dx * dx + dz * dz)
+        end
+
+        local deadline = os.clock() + arriveTimeout
+        while env.NoctisHub == registry and os.clock() < deadline do
+            if flatDistance() <= 3 then break end
+            pcall(function() hum:MoveTo(target) end)
+            task.wait(0.25)
+        end
+
+        pcall(function() hum:MoveTo(root.Position) end)
+
+        if flatDistance() > 3 then
+            print("[NoctisHub] did not reach the throw spot in time")
+            return false
+        end
+        return true
+    end
+
+    local function goToSpotByMode()
+        if moveMode == "walk" then return walkToSpot() end
+        return goToSpot()
+    end
+
+    local function awaitThrowEnd()
+        if revealWired == 0 then
+            task.wait(throwPause)
+            return
+        end
+
+        local deadline = os.clock() + throwWait
+        while not throwFinished and env.NoctisHub == registry and os.clock() < deadline do
+            task.wait(0.1)
+        end
+
+        task.wait(0.15)
+    end
+
     local function throwOnce()
         if not inputReady() then
             if not warnedInput then
@@ -277,12 +372,20 @@ return function(section, data)
                     task.wait(0.3)
                 else
                     warnedHubOpen = false
-                    if teleportThrow then
-                        goToSpot()
+
+                    local arrived = true
+                    if goToSpotFirst then
+                        arrived = goToSpotByMode()
                         task.wait(0.15)
                     end
-                    throwOnce()
-                    task.wait(throwPause)
+
+                    if arrived then
+                        throwFinished = false
+                        throwOnce()
+                        awaitThrowEnd()
+                    else
+                        task.wait(0.5)
+                    end
                 end
             else
                 warnedHubOpen = false
@@ -546,7 +649,7 @@ return function(section, data)
     ----------------------------------------------------------------
 
     section:Label("Ugc - throw trainer", { size = 15 })
-    elements:Paragraph("Auto train is the whole loop: throw, claim the training bonus and keep the best base skin. Auto throw replays your own mouse press, so it waits while this window is open.", section)
+    elements:Paragraph("Auto train is the whole loop: go to the spot, throw, wait until the game reports the throw as finished, then do it again - plus the training bonus and the best base skin. Auto throw replays your own mouse press, so it waits while this window is open.", section)
 
     local statusRow = elements:Label(statusText(), section, { size = 11, wrap = true })
     local statusLabel = nil
@@ -604,16 +707,26 @@ return function(section, data)
         print("[NoctisHub] throw counter reset (" .. counterText() .. ")")
     end)
 
-    elements:Toggle("Teleport to the throw spot first", section, teleportThrow, function(v)
-        teleportThrow = v
-        remember("teleportThrow", v)
+    elements:Toggle("Go to the throw spot first", section, goToSpotFirst, function(v)
+        goToSpotFirst = v
+        remember("goToSpotFirst", v)
 
         if v then
-            if goToSpot() then
-                print("[NoctisHub] at the throw spot (" .. throwSpot .. ")")
-            end
+            print("[NoctisHub] heading to the throw spot (" .. throwSpot .. ", " .. moveMode .. ")")
         end
     end)
+
+    elements:Dropdown("How to get there", section, { "Teleport", "Walk" },
+        moveMode == "walk" and "Walk" or "Teleport", function(v)
+            moveMode = (v == "Walk") and "walk" or "teleport"
+            remember("moveMode", moveMode)
+
+            if moveMode == "walk" then
+                print("[NoctisHub] walk mode: the character is sent with Humanoid:MoveTo, teleports are off")
+            else
+                print("[NoctisHub] teleport mode")
+            end
+        end)
 
     elements:Textbox("Throw spot (x, y, z)", section, throwSpot, function(v)
         local spot = parseSpot(v)
@@ -628,9 +741,9 @@ return function(section, data)
         remember("throwSpot", throwSpot)
     end)
 
-    elements:Button("Teleport to the throw spot now", section, function()
-        if goToSpot() then
-            print("[NoctisHub] teleported to " .. throwSpot)
+    elements:Button("Go to the throw spot now", section, function()
+        if goToSpotByMode() then
+            print("[NoctisHub] at the throw spot " .. throwSpot)
         end
     end)
 
@@ -648,6 +761,22 @@ return function(section, data)
 
         throwPause = math.clamp(n, 0.05, 10)
         remember("throwPause", throwPause)
+    end)
+
+    elements:Textbox("Max wait for a throw to finish (seconds)", section, tostring(throwWait), function(v)
+        local n = tonumber(v)
+        if not n then return end
+
+        throwWait = math.clamp(n, 1, 60)
+        remember("throwWait", throwWait)
+    end)
+
+    elements:Textbox("Walk timeout (seconds)", section, tostring(arriveTimeout), function(v)
+        local n = tonumber(v)
+        if not n then return end
+
+        arriveTimeout = math.clamp(n, 3, 120)
+        remember("arriveTimeout", arriveTimeout)
     end)
 
     elements:Button("Throw once", section, function()
