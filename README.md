@@ -104,7 +104,9 @@ on your clipboard — the fastest way to find a part without scrolling a dump.
 7. writes `NoctisHub/blocked_<placeId>.flag`, so the **auto-execute** copy stays
    quiet when you rejoin that place
 
-To allow loading in that place again:
+If you run the loader again in that place, NoctisHub shows a small panel with a
+**Load anyway** button that removes the block, so it is never a silent no-op.
+The manual way still works too:
 
 ```lua
 delfile("NoctisHub/blocked_" .. tostring(game.PlaceId) .. ".flag")
@@ -270,6 +272,19 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.1.1 — the hub never fails silently**
+
+- a blocked place (after *Unload*) now shows a panel with **Load anyway** that
+  deletes the flag file and boots the hub — before this it just returned and
+  looked like the script was dead
+- any failed start (fetch, compile, window build) shows the error on screen and
+  writes `NoctisHub/last_error.txt`, instead of only a console line
+- every fetch retries three times with a delay before giving up
+- the dumper module is no longer fetched during boot; it loads when Tools needs
+  it, so one slow request cannot hold up the window
+- the window survives a nil `workspace.CurrentCamera` and re-binds when the
+  camera appears
 
 **1.1.0 — daylight UI and a real dumper**
 

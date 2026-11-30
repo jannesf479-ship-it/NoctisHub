@@ -625,9 +625,29 @@ function UI:_build()
 
     self.toggleKey = Enum.KeyCode.RightShift
     self:_bindToggle()
-    self:_track(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    -- the camera is nil for a frame or two on some games, and a nil camera must
+    -- not take the whole window down with it
+    local function bindCamera()
+        if self.unloaded then return end
+        local cam = workspace.CurrentCamera
+        if not cam or cam == self._boundCam then return end
+        self._boundCam = cam
+        local ok, conn = pcall(function()
+            return cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                self:RefreshScale()
+            end)
+        end)
+        if ok and conn then self:_track(conn) end
         self:RefreshScale()
-    end))
+    end
+
+    bindCamera()
+    local okCam, camConn = pcall(function()
+        return workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+            task.defer(bindCamera)
+        end)
+    end)
+    if okCam and camConn then self:_track(camConn) end
 end
 
 -- scale helpers ---------------------------------------------------
