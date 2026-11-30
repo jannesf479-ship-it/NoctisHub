@@ -36,6 +36,9 @@ and `ui.lua` builds the whole ramp from its hue (deep blue window → lighter ca
 value square, the hue strip and a hex field for both the GUI colour and the text
 colour; the four presets (Azure, Ocean, Indigo, Ice) are just starting points.
 
+The look is deliberately flat: one radius, one hairline stroke per box, no glow
+and no sweeping highlights — only the things you touch animate.
+
 Sizing is resolution independent: every measurement is authored against a 900px
 design height and then scaled into a root frame with a `UIScale`, which never
 shrinks below 1.0 — so type stays readable on a 720p laptop instead of turning
@@ -271,6 +274,19 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.4.0 — minimal flat pass**
+
+- fixed: a dark *text colour* pick made every label invisible (the palette lifts
+  a stored text colour until it is readable, and the picker snaps back to the
+  readable version instead of saving black)
+- fixed: *Preset* showed `none` when `Config.json` still held an old theme name;
+  unknown presets now fall back to Azure
+- flat design pass: one radius (12 for cards, 10 for rows), one 1px hairline for
+  every box, no outer glow, no sweeping sheen, no stacked gradients, no accent
+  bars on buttons; headlines are solid text again
+- every interactive row (button, toggle, slider, textbox, dropdown, colour
+  picker) now shares the same `UICorner` + `UIStroke` treatment
 
 **1.3.0 — one blue hue and a colour picker**
 

@@ -694,8 +694,13 @@ return function(Noctis)
     local presets = (UI.presets and UI.presets()) or {}
 
     local themeName = Noctis.getconfig("ui_theme") or "Azure"
+    if not presets[themeName] then themeName = "Azure" end
+
     local accentColor = hexToColor(Noctis.getconfig("ui_accent"), presets[themeName] or Color3.fromRGB(64, 158, 255))
     local textColor = hexToColor(Noctis.getconfig("ui_text"))
+    if textColor and type(UI.readableText) == "function" then
+        textColor = UI.readableText(textColor, UI.palette.card)
+    end
 
     local themePicker, accentPicker, textPicker
 
@@ -733,9 +738,19 @@ return function(Noctis)
     end)
 
     textPicker = lookSec:ColorPicker("Text colour", textColor or (UI.palette and UI.palette.text), function(c)
+        -- never store a colour that would make the labels disappear
+        if type(UI.readableText) == "function" then
+            local fixed = UI.readableText(c, UI.palette.card)
+            if fixed and fixed ~= c then
+                c = fixed
+                if textPicker then textPicker:Set(fixed, true) end
+            end
+        end
         textColor = c
         remember("ui_text", colorToHex(c) or "")
     end)
+
+    lookSec:Note("Dark picks for the text are lifted until they stay readable on the cards.", { size = 11 })
 
     lookSec:Button("Apply colours and reload", function()
         Noctis.setconfig("ui_theme", themeName)

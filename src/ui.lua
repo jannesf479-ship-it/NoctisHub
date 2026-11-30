@@ -11,9 +11,9 @@
       * one virtual screen: the gui lives inside a root frame with a UIScale, so
         every size is authored at a 900px design height and then scaled to the
         user's resolution (and to the ui-scale setting)
-      * more motion: sections fade in, tabs slide, buttons press, toggles spring,
-        toasts slide with a timer bar, a light sheen sweeps the window, the
-        background gradient drifts
+      * flat, minimal surfaces: one radius, one hairline stroke, no glow, no
+        sweeping sheen, no stacked gradients - motion is limited to things that
+        react to the pointer
 
     API (unchanged from v1, so app.lua/elements.lua keep working):
         local UI  = loadstring(fetch("ui.lua"))()
@@ -54,6 +54,23 @@ local PRESETS = {
 
 local PRESET_ORDER = { "Azure", "Ocean", "Indigo", "Ice" }
 
+local function luminance(c)
+    local function f(x)
+        return x <= 0.03928 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * f(c.R) + 0.7152 * f(c.G) + 0.0722 * f(c.B)
+end
+
+-- a text colour the user picked is never allowed to become unreadable: if it
+-- sits too close to the surface it gets lifted instead of rendering invisible
+local function readableText(c, surface)
+    local a, b = luminance(c), luminance(surface)
+    local ratio = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+    if ratio >= 4.5 then return c end
+    local h, s = c:ToHSV()
+    return Color3.fromHSV(h, math.min(s, 0.30), 0.97)
+end
+
 local function tone(h, s, v)
     return Color3.fromHSV(h % 1, clamp(s, 0.16, 1), clamp(v, 0.10, 1))
 end
@@ -67,11 +84,13 @@ local function buildPalette(accent, textOverride)
         return tone(h + (dh or 0), s * (sat or 1), v)
     end
 
+    local card = shade(0.51, 0.88)
+
     return {
         base = shade(0.34, 1.00),
         panel = shade(0.40, 0.98),
         panel2 = shade(0.45, 0.94),
-        card = shade(0.51, 0.88),
+        card = card,
         cardHi = shade(0.58, 0.84),
         track = shade(0.65, 0.78),
         line = shade(0.71, 0.70),
@@ -81,7 +100,7 @@ local function buildPalette(accent, textOverride)
         accent2 = shade(0.92, 0.62, 0.05),
         accentDeep = shade(0.55, 0.95),
 
-        text = textOverride or shade(0.99, 0.16),
+        text = textOverride and readableText(textOverride, card) or shade(0.99, 0.16),
         dim = shade(0.92, 0.22),
         mute = shade(0.84, 0.28),
 
@@ -145,6 +164,12 @@ function UI.presets()
     return PRESETS
 end
 
+-- lift a colour until it is readable on a surface (used by the text picker)
+function UI.readableText(c, surface)
+    if not c then return nil end
+    return readableText(c, surface or P.card)
+end
+
 -- palette for a colour without touching the live ui (preview swatches)
 function UI.preview(accent, textColor)
     return buildPalette(accent or PRESETS.Azure, textColor)
@@ -184,6 +209,8 @@ end
 ----------------------------------------------------------------
 -- builders
 ----------------------------------------------------------------
+
+local RADIUS_CARD, RADIUS_ROW = 12, 10
 
 local function corner(obj, radius)
     local c = Instance.new("UICorner")
@@ -397,29 +424,13 @@ function UI:_build()
 
     local px = function(n) return self:px(n) end
 
-    -- soft glow behind the window
-    local glow = frame(root, UDim2.new(0, 0, 0, 0), UDim2.new(0.5, 0, 0.5, 0), P.accentDeep, 0.55)
-    glow.Size = UDim2.new(0, px(WIN_W) + px(26), 0, px(WIN_H) + px(26))
-    glow.AnchorPoint = Vector2.new(0, 0)
-    glow.ZIndex = 2
-    corner(glow, px(24))
-    gradient(glow, ColorSequence.new({
-        ColorSequenceKeypoint.new(0, P.accent),
-        ColorSequenceKeypoint.new(0.5, P.accentDeep),
-        ColorSequenceKeypoint.new(1, P.accent2),
-    }), 45, NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.55),
-        NumberSequenceKeypoint.new(1, 0.9),
-    }))
-    self.glow = glow
-
     -- window ------------------------------------------------------
     local win = frame(root, UDim2.new(0, px(WIN_W), 0, px(WIN_H)), UDim2.new(0.5, 0, 0.5, 0), P.panel, 0.02)
     win.AnchorPoint = Vector2.new(0.5, 0.5)
     win.ClipsDescendants = true
     win.ZIndex = 3
-    corner(win, px(16))
-    local winStroke = stroke(win, P.hairline, 0.72, 1)
+    corner(win, px(RADIUS_CARD + 2))
+    local winStroke = stroke(win, P.hairline, 0.8, 1)
     self.frame = win
     self.winStroke = winStroke
 
@@ -428,26 +439,6 @@ function UI:_build()
         ColorSequenceKeypoint.new(0.5, P.winGradMid),
         ColorSequenceKeypoint.new(1, P.panel),
     }), 118)
-
-    -- inner top highlight, the "glass" edge
-    local inner = frame(win, UDim2.new(1, -2, 0, px(1)), UDim2.new(0, 1, 0, 0), P.innerHighlight, 0.86)
-    inner.ZIndex = 9
-
-    -- slow sheen that sweeps the window
-    local sheen = frame(win, UDim2.new(0, px(220), 1, 0), UDim2.new(0, -px(260), 0, 0), P.sheenB, 0.9)
-    sheen.ZIndex = 8
-    sheen.Rotation = 14
-    local sheenGrad = gradient(sheen, ColorSequence.new({
-        ColorSequenceKeypoint.new(0, P.sheenA),
-        ColorSequenceKeypoint.new(0.5, P.sheenB),
-        ColorSequenceKeypoint.new(1, P.sheenA),
-    }), 0, NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.45, 0.86),
-        NumberSequenceKeypoint.new(0.55, 0.86),
-        NumberSequenceKeypoint.new(1, 1),
-    }))
-    self.sheen = sheen
 
     -- top bar -----------------------------------------------------
     local top = frame(win, UDim2.new(1, 0, 0, px(TOPBAR)), UDim2.new(0, 0, 0, 0), P.panel2, 0.15)
@@ -495,8 +486,8 @@ function UI:_build()
     if self.version ~= "" then
         local chip = frame(top, UDim2.new(0, px(66), 0, px(22)), UDim2.new(0, px(36) + px(150), 0.5, -px(11)), P.accent, 0.82)
         chip.ZIndex = 6
-        corner(chip, px(11))
-        stroke(chip, P.accent, 0.55, 1)
+        corner(chip, px(8))
+        stroke(chip, P.accent, 0.7, 1)
         local cl = label(chip, "v" .. self.version, px(11), P.accent, FONT_B, Enum.TextXAlignment.Center)
         cl.ZIndex = 7
         self.versionChip = chip
@@ -573,7 +564,7 @@ function UI:_build()
     pill.Visible = false
     pill.ZIndex = 30
     corner(pill, px(21))
-    stroke(pill, P.accent, 0.4, 1)
+    stroke(pill, P.hairline, 0.8, 1)
     gradient(pill, ColorSequence.new({
         ColorSequenceKeypoint.new(0, P.pillGradA),
         ColorSequenceKeypoint.new(1, P.panel2),
@@ -623,12 +614,10 @@ function UI:_build()
     win.Size = UDim2.new(0, px(WIN_W) * 0.94, 0, px(WIN_H) * 0.94)
     win.BackgroundTransparency = 0.35
     tween(win, 0.34, { Size = self.targetSize, BackgroundTransparency = 0.02 }, Enum.EasingStyle.Quint)
-    tween(glow, 0.34, { BackgroundTransparency = 0.55 }, Enum.EasingStyle.Quint)
 
     fadeIn(self.content)
 
     self:_animate()
-    self:_sheenLoop()
 
     self.toggleKey = Enum.KeyCode.RightShift
     self:_bindToggle()
@@ -689,44 +678,13 @@ function UI:_animate()
         if self.unloaded then return end
         t = t + dt
 
-        local drift = math.sin(t * 0.22) * 0.5 + 0.5
-        if self.bgGrad then self.bgGrad.Rotation = 108 + drift * 46 end
-        if self.topGrad then self.topGrad.Rotation = -14 + drift * 28 end
-        if self.accentGrad then self.accentGrad.Offset = Vector2.new(math.sin(t * 0.5) * 0.35, 0) end
-
         local pulse = 0.5 + 0.5 * math.sin(t * 1.4)
-        if self.dot then self.dot.BackgroundTransparency = 0.1 + pulse * 0.3 end
-        if self.glow then
-            self.glow.BackgroundTransparency = 0.6 - pulse * 0.1
-            if self.frame.Visible and self.root then
-                local origin = self.root.AbsolutePosition
-                local abs = self.frame.AbsolutePosition
-                local s = self.scale
-                self.glow.Position = UDim2.new(
-                    0, (abs.X - origin.X) / s - self:px(13),
-                    0, (abs.Y - origin.Y) / s - self:px(13)
-                )
-            end
-        end
+        if self.dot then self.dot.BackgroundTransparency = 0.12 + pulse * 0.22 end
         if self.pillDot and self.pill.Visible then
             self.pillDot.BackgroundTransparency = 0.1 + pulse * 0.28
         end
     end)
     self:_track(conn)
-end
-
-function UI:_sheenLoop()
-    if not self.sheen then return end
-    local function sweep()
-        if self.unloaded or not self.sheen or not self.frame then return end
-        if self.frame.Visible then
-            local target = self.frame.AbsoluteSize.X * 2 / self.scale
-            self.sheen.Position = UDim2.new(0, -self:px(260), 0, 0)
-            tween(self.sheen, 2.6, { Position = UDim2.new(0, target, 0, 0) }, Enum.EasingStyle.Sine)
-        end
-        task.delay(7, sweep)
-    end
-    task.delay(3, sweep)
 end
 
 function UI:_makeDraggable(target, handle)
@@ -798,7 +756,6 @@ end
 
 function UI:SetVisible(on)
     self.frame.Visible = on
-    self.glow.Visible = on
 end
 
 function UI:Toggle()
@@ -823,7 +780,6 @@ function UI:Minimize()
         if self.unloaded then return end
         self.frame.Visible = false
         self.frame.Size = self.targetSize
-        self.glow.Visible = false
         self.pill.Visible = true
         self.pill.Size = UDim2.new(0, px(26), 0, px(42))
         tween(self.pill, 0.26, { Size = UDim2.new(0, px(182), 0, px(42)) }, Enum.EasingStyle.Back)
@@ -837,7 +793,6 @@ function UI:Restore()
     local px = function(n) return self:px(n) end
     self.pill.Visible = false
     self.frame.Visible = true
-    self.glow.Visible = true
     self.frame.Size = UDim2.new(0, px(WIN_W) * 0.97, 0, px(WIN_H) * 0.97)
     self.frame.BackgroundTransparency = 0.18
     tween(self.frame, 0.24, { Size = self.targetSize, BackgroundTransparency = 0.02 }, Enum.EasingStyle.Quint)
@@ -859,8 +814,8 @@ function UI:Notify(title, text, kind)
 
     local card = frame(self.notes, UDim2.new(1, 0, 0, px(62)), UDim2.new(0, px(40), 0, 0), P.card, 0.04)
     card.ZIndex = 61
-    corner(card, px(11))
-    local cardStroke = stroke(card, color, 0.45, 1)
+    corner(card, px(RADIUS_CARD))
+    local cardStroke = stroke(card, color, 0.6, 1)
 
     local bar = frame(card, UDim2.new(0, px(3), 1, -px(18)), UDim2.new(0, 0, 0, px(9)), color, 0)
     bar.ZIndex = 62
@@ -948,13 +903,12 @@ function UI:Tab(name)
     btn.AutoButtonColor = false
     btn.ZIndex = 6
     btn.Parent = self.nav
-    corner(btn, px(9))
+    corner(btn, px(RADIUS_ROW))
 
-    local bar = frame(btn, UDim2.new(0, px(3), 0, 0), UDim2.new(0, 0, 0.5, 0), P.accent, 0)
+    local bar = frame(btn, UDim2.new(0, px(2), 0, 0), UDim2.new(0, 0, 0.5, 0), P.accent, 0)
     bar.AnchorPoint = Vector2.new(0, 0.5)
     bar.ZIndex = 8
-    corner(bar, px(2))
-    gradient(bar, ColorSequence.new(P.accent, P.accent2), 90)
+    corner(bar, px(1))
 
     local t = label(btn, name, px(14), P.dim, FONT)
     t.Position = UDim2.new(0, px(15), 0, 0)
@@ -1086,8 +1040,8 @@ function UI.Section(tab, title)
 
     local card = frame(tab.scroll, UDim2.new(1, 0, 0, 0), UDim2.new(0, 0, 0, 0), P.card, 0.62)
     card.ZIndex = 5
-    corner(card, px(13))
-    stroke(card, P.hairline, 0.78, 1)
+    corner(card, px(RADIUS_CARD))
+    stroke(card, P.hairline, 0.86, 1)
     card.LayoutOrder = sec.order
 
     local head = frame(card, UDim2.new(1, -px(24), 0, px(28)), UDim2.new(0, px(12), 0, px(10)), P.card, 1)
@@ -1183,11 +1137,6 @@ function Section:Headline(text, sub)
     local t = label(row, tostring(text), px(24), P.text, FONT_B)
     t.Size = UDim2.new(1, 0, 0, px(sub and 34 or 38))
     t.ZIndex = 7
-    gradient(t, ColorSequence.new({
-        ColorSequenceKeypoint.new(0, P.headlineA),
-        ColorSequenceKeypoint.new(0.45, P.accent),
-        ColorSequenceKeypoint.new(1, P.accent2),
-    }), 0)
 
     if sub then
         local s = label(row, tostring(sub), px(12), P.dim)
@@ -1212,20 +1161,15 @@ function Section:Button(text, cb, opts)
     local row = Instance.new("TextButton")
     row.Size = UDim2.new(1, 0, 0, height)
     row.BackgroundColor3 = opts.danger and P.dangerBg or P.cardHi
-    row.BackgroundTransparency = 0.42
+    row.BackgroundTransparency = 0.55
     row.BorderSizePixel = 0
     row.Text = ""
     row.AutoButtonColor = false
     row.ZIndex = 6
     row.Parent = self.body
-    corner(row, px(10))
-    local s = stroke(row, P.line, 0.5, 1)
+    corner(row, px(RADIUS_ROW))
+    local s = stroke(row, P.line, 0.86, 1)
     self:_add(row)
-
-    local bar = frame(row, UDim2.new(0, px(3), 1, -px(18)), UDim2.new(0, 0, 0, px(9)), P.accent, 0.1)
-    bar.ZIndex = 7
-    corner(bar, px(2))
-    gradient(bar, ColorSequence.new(P.accent, P.accent2), 90)
 
     local t = label(row, tostring(text), px(14), P.text, FONT)
     t.Position = UDim2.new(0, px(14), 0, 0)
@@ -1237,15 +1181,15 @@ function Section:Button(text, cb, opts)
     chevron.ZIndex = 7
 
     local function enter()
-        tween(row, 0.14, { BackgroundTransparency = 0.16 })
-        tween(s, 0.14, { Transparency = 0.18, Color = opts.danger and P.bad or P.accent })
+        tween(row, 0.14, { BackgroundTransparency = 0.3 })
+        tween(s, 0.14, { Transparency = 0.6, Color = opts.danger and P.bad or P.accent })
         tweenColor(t, 0.14, "TextColor3", opts.danger and P.bad or P.text)
         tween(chevron, 0.14, { Position = UDim2.new(0, px(5), 0, 0) })
     end
 
     local function leave()
-        tween(row, 0.14, { BackgroundTransparency = 0.42 })
-        tween(s, 0.14, { Transparency = 0.5, Color = P.line })
+        tween(row, 0.14, { BackgroundTransparency = 0.55 })
+        tween(s, 0.14, { Transparency = 0.86, Color = P.line })
         tweenColor(t, 0.14, "TextColor3", opts.color or P.text)
         tween(chevron, 0.14, { Position = UDim2.new(0, 0, 0, 0) })
     end
@@ -1270,8 +1214,10 @@ end
 
 function Section:Toggle(text, default, cb)
     local px = function(n) return self:_px(n) end
-    local row = frame(self.body, UDim2.new(1, 0, 0, px(42)), nil, P.card, 1)
+    local row = frame(self.body, UDim2.new(1, 0, 0, px(42)), nil, P.cardHi, 0.55)
     row.ZIndex = 6
+    corner(row, px(RADIUS_ROW))
+    stroke(row, P.line, 0.86, 1)
     self:_add(row)
 
     local click = Instance.new("TextButton")
@@ -1289,7 +1235,7 @@ function Section:Toggle(text, default, cb)
     local trackFrame = frame(row, UDim2.new(0, px(42), 0, px(22)), UDim2.new(1, -px(44), 0.5, -px(11)), P.track, 0.1)
     trackFrame.ZIndex = 7
     corner(trackFrame, px(11))
-    local trackStroke = stroke(trackFrame, P.line, 0.45, 1)
+    local trackStroke = stroke(trackFrame, P.line, 0.86, 1)
 
     local knob = frame(trackFrame, UDim2.new(0, px(16), 0, px(16)), UDim2.new(0, px(3), 0.5, -px(8)), P.knob, 0)
     knob.ZIndex = 8
@@ -1302,7 +1248,7 @@ function Section:Toggle(text, default, cb)
         if state then
             tweenColor(trackFrame, secs, "BackgroundColor3", P.accent)
             tween(trackFrame, secs, { BackgroundTransparency = 0 })
-            tween(trackStroke, secs, { Transparency = 0.2, Color = P.accent })
+            tween(trackStroke, secs, { Transparency = 0.4, Color = P.accent })
             tween(knob, secs, {
                 Position = UDim2.new(1, -px(19), 0.5, -px(8)),
                 BackgroundColor3 = P.knobOn,
@@ -1311,7 +1257,7 @@ function Section:Toggle(text, default, cb)
         else
             tweenColor(trackFrame, secs, "BackgroundColor3", P.track)
             tween(trackFrame, secs, { BackgroundTransparency = 0.1 })
-            tween(trackStroke, secs, { Transparency = 0.45, Color = P.line })
+            tween(trackStroke, secs, { Transparency = 0.86, Color = P.line })
             tween(knob, secs, {
                 Position = UDim2.new(0, px(3), 0.5, -px(8)),
                 BackgroundColor3 = P.knob,
@@ -1351,8 +1297,10 @@ function Section:Slider(text, min, max, default, cb)
     local value = clamp(tonumber(default) or min, min, max)
     local step = (max - min) / 100
 
-    local row = frame(self.body, UDim2.new(1, 0, 0, px(56)), nil, P.card, 1)
+    local row = frame(self.body, UDim2.new(1, 0, 0, px(56)), nil, P.cardHi, 0.55)
     row.ZIndex = 6
+    corner(row, px(RADIUS_ROW))
+    stroke(row, P.line, 0.86, 1)
     self:_add(row)
 
     local head = frame(row, UDim2.new(1, 0, 0, px(24)), UDim2.new(0, 0, 0, 0), P.card, 1)
@@ -1365,17 +1313,16 @@ function Section:Slider(text, min, max, default, cb)
 
     local trackFrame = frame(row, UDim2.new(1, -px(6), 0, px(7)), UDim2.new(0, px(3), 0, px(36)), P.track, 0.1)
     trackFrame.ZIndex = 7
-    corner(trackFrame, px(3))
+    corner(trackFrame, px(4))
 
     local fill = frame(trackFrame, UDim2.new(0, 0, 1, 0), nil, P.accent, 0)
     fill.ZIndex = 8
-    corner(fill, px(3))
-    gradient(fill, ColorSequence.new(P.accent, P.accent2), 0)
+    corner(fill, px(4))
 
     local knob = frame(trackFrame, UDim2.new(0, px(14), 0, px(14)), UDim2.new(0, 0, 0.5, -px(7)), P.knobOn, 0)
     knob.ZIndex = 9
     corner(knob, px(7))
-    stroke(knob, P.accent, 0.05, 2)
+    stroke(knob, P.accent, 0.35, 1)
 
     local hit = Instance.new("TextButton")
     hit.Size = UDim2.new(1, 0, 1, 0)
@@ -1470,8 +1417,8 @@ function Section:Textbox(text, default, placeholder, cb)
 
     local field = frame(row, UDim2.new(1, 0, 0, px(32)), UDim2.new(0, 0, 0, px(22)), P.base, 0.25)
     field.ZIndex = 7
-    corner(field, px(9))
-    local fs = stroke(field, P.line, 0.45, 1)
+    corner(field, px(RADIUS_ROW))
+    local fs = stroke(field, P.line, 0.86, 1)
 
     local box = Instance.new("TextBox")
     box.BackgroundTransparency = 1
@@ -1490,7 +1437,7 @@ function Section:Textbox(text, default, placeholder, cb)
     box.Parent = field
 
     box.Focused:Connect(function()
-        tween(fs, 0.14, { Transparency = 0.05, Color = P.accent })
+        tween(fs, 0.14, { Transparency = 0.45, Color = P.accent })
         tween(field, 0.14, { BackgroundTransparency = 0.1 })
     end)
 
@@ -1512,8 +1459,8 @@ function Section:ColorPicker(text, default, cb)
     local row = frame(self.body, UDim2.new(1, 0, 0, px(40)), nil, P.cardHi, 0.44)
     row.ZIndex = 6
     self:_add(row)
-    corner(row, px(10))
-    local rs = stroke(row, P.line, 0.5, 1)
+    corner(row, px(RADIUS_ROW))
+    local rs = stroke(row, P.line, 0.86, 1)
 
     local t = label(row, tostring(text), px(14), P.text, FONT)
     t.Position = UDim2.new(0, px(14), 0, 0)
@@ -1527,7 +1474,7 @@ function Section:ColorPicker(text, default, cb)
     local swatch = frame(row, UDim2.new(0, px(26), 0, px(26)), UDim2.new(1, -px(34), 0.5, -px(13)), color, 0)
     swatch.ZIndex = 9
     corner(swatch, px(8))
-    stroke(swatch, P.hairline, 0.45, 1)
+    stroke(swatch, P.hairline, 0.75, 1)
 
     local function hexOf(c)
         return string.format("#%02X%02X%02X",
@@ -1580,8 +1527,8 @@ function Section:ColorPicker(text, default, cb)
 
         popup = frame(overlay, UDim2.new(0, w, 0, h), UDim2.new(0, x, 0, y), P.panel2, 0.02)
         popup.ZIndex = 45
-        corner(popup, px(12))
-        stroke(popup, P.accent, 0.45, 1)
+        corner(popup, px(RADIUS_CARD))
+        stroke(popup, P.hairline, 0.8, 1)
 
         local hue0, sat0, val0 = color:ToHSV()
 
@@ -1660,13 +1607,13 @@ function Section:ColorPicker(text, default, cb)
         box.ClearTextOnFocus = false
         box.ZIndex = 47
         box.Parent = popup
-        corner(box, px(7))
-        stroke(box, P.line, 0.5, 1)
+        corner(box, px(8))
+        stroke(box, P.line, 0.86, 1)
 
         local preview = frame(popup, UDim2.new(0, px(26), 0, px(26)), UDim2.new(0, px(120), 0, px(160)), color, 0)
         preview.ZIndex = 47
         corner(preview, px(8))
-        stroke(preview, P.hairline, 0.45, 1)
+        stroke(preview, P.hairline, 0.75, 1)
 
         local hint = label(popup, "drag - or type hex", px(11), P.mute, FONT, Enum.TextXAlignment.Right)
         hint.Size = UDim2.new(0, px(84), 0, px(26))
@@ -1757,11 +1704,11 @@ function Section:ColorPicker(text, default, cb)
     click.Parent = row
 
     click.MouseEnter:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.15, Color = P.accent })
-        tween(row, 0.14, { BackgroundTransparency = 0.22 })
+        tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
+        tween(row, 0.14, { BackgroundTransparency = 0.3 })
     end)
     click.MouseLeave:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.5, Color = P.line })
+        tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
         tween(row, 0.14, { BackgroundTransparency = 0.44 })
     end)
     click.MouseButton1Click:Connect(open)
@@ -1796,8 +1743,8 @@ function Section:Dropdown(text, options, default, cb, multi)
     local row = frame(self.body, UDim2.new(1, 0, 0, px(40)), nil, P.cardHi, 0.44)
     row.ZIndex = 6
     self:_add(row)
-    corner(row, px(10))
-    local rs = stroke(row, P.line, 0.5, 1)
+    corner(row, px(RADIUS_ROW))
+    local rs = stroke(row, P.line, 0.86, 1)
 
     local t = label(row, tostring(text), px(14), P.text, FONT)
     t.Position = UDim2.new(0, px(14), 0, 0)
@@ -1861,8 +1808,8 @@ function Section:Dropdown(text, options, default, cb, multi)
             UDim2.new(0, (abs.X - origin.X) / scale, 0, (abs.Y - origin.Y) / scale + size.Y / scale + px(5)),
             P.panel2, 0.02)
         popup.ZIndex = 45
-        corner(popup, px(11))
-        stroke(popup, P.accent, 0.45, 1)
+        corner(popup, px(RADIUS_CARD))
+        stroke(popup, P.hairline, 0.8, 1)
 
         local list = Instance.new("ScrollingFrame")
         list.Size = UDim2.new(1, -px(8), 1, -px(8))
@@ -1925,11 +1872,11 @@ function Section:Dropdown(text, options, default, cb, multi)
     click.Parent = row
 
     click.MouseEnter:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.15, Color = P.accent })
-        tween(row, 0.14, { BackgroundTransparency = 0.22 })
+        tween(rs, 0.14, { Transparency = 0.55, Color = P.accent })
+        tween(row, 0.14, { BackgroundTransparency = 0.3 })
     end)
     click.MouseLeave:Connect(function()
-        tween(rs, 0.14, { Transparency = 0.5, Color = P.line })
+        tween(rs, 0.14, { Transparency = 0.86, Color = P.line })
         tween(row, 0.14, { BackgroundTransparency = 0.44 })
     end)
     click.MouseButton1Click:Connect(function()
@@ -2021,8 +1968,8 @@ function UI:FooterButton(text, cb, danger)
     b.AutoButtonColor = false
     b.ZIndex = 7
     b.Parent = self.footer
-    corner(b, px(9))
-    stroke(b, danger and P.bad or P.line, 0.55, 1)
+    corner(b, px(RADIUS_ROW))
+    stroke(b, danger and P.bad or P.line, 0.86, 1)
 
     b.MouseEnter:Connect(function()
         tween(b, 0.14, { BackgroundTransparency = 0.25 })
