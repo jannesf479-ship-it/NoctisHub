@@ -474,9 +474,25 @@ return function(Noctis)
         return false
     end
 
-    local dumper = Noctis.loadDumper()
-    local modeNames = (dumper and dumper.modeList and dumper.modeList())
-        or { "Quick", "Standard", "Full", "Everything" }
+    -- kept lazy on purpose: the dumper is only fetched when the Tools tab needs
+    -- it, so one slow request cannot hold up the boot
+    local modeNames = { "Quick", "Standard", "Full", "Everything" }
+    local modeHints = {
+        Quick = "counts, remotes and prompts - fast, for writing a module",
+        Standard = "adds the workspace tree, tools, players and your values",
+        Full = "adds ReplicatedStorage, scripts, guis, clicks and services",
+        Everything = "unlimited depth, attributes everywhere, lighting",
+    }
+    do
+        local cached = Noctis.dumper
+        if cached and cached.modeList then
+            modeNames = cached.modeList()
+            modeHints = {}
+            for _, entry in ipairs(cached.modes or {}) do
+                modeHints[entry.name] = entry.desc
+            end
+        end
+    end
 
     local mode = Noctis.getconfig("dump_mode") or "Standard"
     if not contains(modeNames, mode) then mode = "Standard" end
@@ -498,17 +514,32 @@ return function(Noctis)
         { key = "attributes", label = "Attributes" },
     }
 
+    local fallbackSections = {
+        Quick = { remotes = true, prompts = true },
+        Standard = { remotes = true, prompts = true, workspace = true, players = true, values = true, tools = true },
+        Full = {
+            remotes = true, prompts = true, workspace = true, replicated = true, players = true,
+            values = true, tools = true, scripts = true, gui = true, services = true, clicks = true,
+        },
+        Everything = {
+            remotes = true, prompts = true, workspace = true, replicated = true, players = true,
+            values = true, tools = true, scripts = true, gui = true, services = true, clicks = true,
+            lighting = true, attributes = true,
+        },
+    }
+
     local function baseSections(m)
-        if dumper and dumper.defaults then
-            local ok, sections = pcall(dumper.defaults, m)
+        local mod = Noctis.dumper
+        if mod and mod.defaults then
+            local ok, sections = pcall(mod.defaults, m)
             if ok and type(sections) == "table" and sections.remotes ~= nil then
                 return sections
             end
         end
-        return { remotes = true, prompts = true }
+        return fallbackSections[m] or fallbackSections.Standard
     end
 
-    local modeNote = dumpSec:Note("mode: " .. (dumper and dumper.describe and dumper.describe(mode) or "standard scan"), { size = 11 })
+    local modeNote = dumpSec:Note("mode: " .. (modeHints[mode] or mode), { size = 11 })
 
     local toggles = {}
     local function syncToggles()
@@ -528,11 +559,9 @@ return function(Noctis)
         overrides = {}
         Noctis.setconfig("dump_mode", mode)
         Noctis.setconfig("dump_overrides", overrides)
-        if dumper and dumper.describe then
-            modeNote.Text = "mode: " .. dumper.describe(mode)
-        else
-            modeNote.Text = "mode: " .. mode
-        end
+        local mod = Noctis.dumper
+        local hint = (mod and mod.describe and mod.describe(mode)) or modeHints[mode] or mode
+        modeNote.Text = "mode: " .. hint
         syncToggles()
     end)
 
@@ -647,13 +676,21 @@ return function(Noctis)
         app.notify("Theme saved", value .. " - press Reload UI to see it", "info")
     end)
 
-    uiSec:Slider("UI scale", 0.8, 1.5, win:GetScale(), function(value)
-        local rounded = math.floor(value * 100 + 0.5) / 100
-        win:SetScale(rounded)
-        Noctis.setconfig("ui_scale", rounded)
-    end)
+    -- guard the v2-only window methods so an older cached ui.lua cannot kill
+    -- the whole window (it would only lose the scale control)
+    if type(win.GetScale) == "function" and type(win.SetScale) == "function" then
+        uiSec:Slider("UI scale", 0.8, 1.5, win:GetScale(), function(value)
+            local rounded = math.floor(value * 100 + 0.5) / 100
+            win:SetScale(rounded)
+            Noctis.setconfig("ui_scale", rounded)
+        end)
+    end
 
     uiSec:Button("Reload UI", function()
+        if type(Noctis.reload) ~= "function" then
+            app.notify("No reload", "Re-run the loadstring instead", "warn")
+            return
+        end
         app.notify("Reloading", "NoctisHub restarts in a moment", "info")
         task.delay(0.2, function()
             Noctis.reload()
