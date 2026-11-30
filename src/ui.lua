@@ -1,11 +1,13 @@
 --[[
-    NoctisHub :: ui.lua  (v2 — "daylight" build)
+    NoctisHub :: ui.lua  (v3 — single-hue blue build)
 
     A UI library written entirely in Lua. No asset ids, no imported models.
 
-    What changed in v2
-      * lighter palette: the panels are now a readable steel-blue instead of
-        near-black, with a bigger type scale so text stays crisp at 1080p
+    What changed in v3
+      * the whole window is one hue: every surface, border and text colour is a
+        shade of the accent colour, so there is no white, no grey and no black
+      * the accent and the text colour are pickable at runtime (Section:ColorPicker
+        with an sv square, a hue strip and a hex box)
       * one virtual screen: the gui lives inside a root frame with a UIScale, so
         every size is authored at a 900px design height and then scaled to the
         user's resolution (and to the ui-scale setting)
@@ -34,91 +36,93 @@ local LP = Players.LocalPlayer
 -- palette: steel blue, not navy black
 ----------------------------------------------------------------
 
--- Two themes. "Frost" is the light daylight build (default): near-white ice
--- panels, ink text, one strong blue for accents. "Steel" is the darker variant
--- for people who play at night. Every colour the widgets use lives here.
-local THEMES = {
-    Frost = {
-        base = Color3.fromRGB(221, 232, 245),
-        panel = Color3.fromRGB(240, 246, 253),
-        panel2 = Color3.fromRGB(249, 252, 255),
-        card = Color3.fromRGB(255, 255, 255),
-        cardHi = Color3.fromRGB(229, 240, 252),
-        track = Color3.fromRGB(202, 218, 237),
-        line = Color3.fromRGB(196, 213, 234),
-        hairline = Color3.fromRGB(163, 191, 222),
-        accent = Color3.fromRGB(22, 106, 196),
-        accent2 = Color3.fromRGB(66, 156, 238),
-        accentDeep = Color3.fromRGB(180, 212, 243),
-        text = Color3.fromRGB(22, 34, 52),
-        dim = Color3.fromRGB(64, 86, 112),
-        mute = Color3.fromRGB(112, 134, 160),
-        ok = Color3.fromRGB(12, 138, 102),
-        bad = Color3.fromRGB(204, 52, 70),
-        warn = Color3.fromRGB(168, 114, 6),
+-- One hue for the whole window. Every surface is a shade of the accent colour,
+-- so the ui can never drift into grey, white or black: the darkest thing is a
+-- deep blue and the lightest is a pale ice-blue text.
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
 
-        winGradMid = Color3.fromRGB(226, 238, 250),
-        topGradA = Color3.fromRGB(243, 249, 255),
-        topGradB = Color3.fromRGB(224, 237, 250),
-        titleGradB = Color3.fromRGB(26, 98, 178),
-        headlineA = Color3.fromRGB(8, 66, 140),
-        innerHighlight = Color3.fromRGB(255, 255, 255),
-        sheenA = Color3.fromRGB(184, 212, 243),
-        sheenB = Color3.fromRGB(255, 255, 255),
-        pillGradA = Color3.fromRGB(212, 231, 251),
-        knob = Color3.fromRGB(122, 148, 178),
-        knobOn = Color3.fromRGB(255, 255, 255),
-        dangerBg = Color3.fromRGB(255, 235, 237),
-        onAccent = Color3.fromRGB(255, 255, 255),
-    },
-    Steel = {
-        base = Color3.fromRGB(24, 38, 58),
-        panel = Color3.fromRGB(33, 51, 74),
-        panel2 = Color3.fromRGB(40, 60, 86),
-        card = Color3.fromRGB(46, 69, 99),
-        cardHi = Color3.fromRGB(57, 84, 118),
-        track = Color3.fromRGB(63, 91, 124),
-        line = Color3.fromRGB(88, 122, 160),
-        hairline = Color3.fromRGB(124, 164, 202),
-        accent = Color3.fromRGB(104, 208, 255),
-        accent2 = Color3.fromRGB(138, 176, 255),
-        accentDeep = Color3.fromRGB(32, 96, 160),
-        text = Color3.fromRGB(246, 250, 255),
-        dim = Color3.fromRGB(194, 212, 232),
-        mute = Color3.fromRGB(156, 180, 204),
-        ok = Color3.fromRGB(96, 234, 188),
-        bad = Color3.fromRGB(255, 132, 142),
-        warn = Color3.fromRGB(255, 208, 122),
-
-        winGradMid = Color3.fromRGB(36, 55, 80),
-        topGradA = Color3.fromRGB(50, 92, 138),
-        topGradB = Color3.fromRGB(42, 68, 100),
-        titleGradB = Color3.fromRGB(178, 226, 255),
-        headlineA = Color3.fromRGB(210, 240, 255),
-        innerHighlight = Color3.fromRGB(255, 255, 255),
-        sheenA = Color3.fromRGB(190, 230, 255),
-        sheenB = Color3.fromRGB(255, 255, 255),
-        pillGradA = Color3.fromRGB(52, 100, 150),
-        knob = Color3.fromRGB(214, 226, 240),
-        knobOn = Color3.fromRGB(255, 255, 255),
-        dangerBg = Color3.fromRGB(70, 48, 60),
-        onAccent = Color3.fromRGB(255, 255, 255),
-    },
+local PRESETS = {
+    Azure = Color3.fromRGB(64, 158, 255),
+    Ocean = Color3.fromRGB(40, 196, 232),
+    Indigo = Color3.fromRGB(126, 142, 255),
+    Ice = Color3.fromRGB(104, 204, 255),
 }
 
-local THEME_ORDER = { "Frost", "Steel" }
+local PRESET_ORDER = { "Azure", "Ocean", "Indigo", "Ice" }
+
+local function tone(h, s, v)
+    return Color3.fromHSV(h % 1, clamp(s, 0.16, 1), clamp(v, 0.10, 1))
+end
+
+local function buildPalette(accent, textOverride)
+    local h, s = accent:ToHSV()
+    if s < 0.25 then s = 0.72 end
+    h = h % 1
+
+    local function shade(v, sat, dh)
+        return tone(h + (dh or 0), s * (sat or 1), v)
+    end
+
+    return {
+        base = shade(0.34, 1.00),
+        panel = shade(0.40, 0.98),
+        panel2 = shade(0.45, 0.94),
+        card = shade(0.51, 0.88),
+        cardHi = shade(0.58, 0.84),
+        track = shade(0.65, 0.78),
+        line = shade(0.71, 0.70),
+        hairline = shade(0.80, 0.58),
+
+        accent = shade(0.98, 0.55),
+        accent2 = shade(0.92, 0.62, 0.05),
+        accentDeep = shade(0.55, 0.95),
+
+        text = textOverride or shade(0.99, 0.16),
+        dim = shade(0.92, 0.22),
+        mute = shade(0.84, 0.28),
+
+        ok = Color3.fromRGB(126, 238, 214),
+        bad = Color3.fromRGB(255, 134, 152),
+        warn = Color3.fromRGB(255, 214, 138),
+
+        winGradMid = shade(0.37, 0.96),
+        topGradA = shade(0.55, 0.90),
+        topGradB = shade(0.42, 0.95),
+        titleGradB = shade(0.95, 0.45, 0.05),
+        headlineA = shade(0.99, 0.35),
+        innerHighlight = shade(0.90, 0.25),
+        sheenA = shade(0.62, 0.45),
+        sheenB = shade(0.92, 0.25),
+        pillGradA = shade(0.58, 0.95),
+        knob = shade(0.82, 0.40),
+        knobOn = shade(0.99, 0.22),
+        dangerBg = tone(h + 0.92, 0.55, 0.42),
+        onAccent = shade(0.99, 0.15),
+    }
+end
 
 -- P is a stable table on purpose: app.lua reads UI.palette, so we mutate in
--- place instead of rebinding when the theme changes.
+-- place instead of rebinding when the colours change.
 local P = {}
-local function setTheme(name)
-    local source = THEMES[name] or THEMES.Frost
-    for key in pairs(P) do P[key] = nil end
-    for key, value in pairs(source) do P[key] = value end
-    P.name = THEMES[name] and name or "Frost"
+
+local function applyTheme(name, accent, textColor)
+    local key = PRESETS[name] and name or "Azure"
+    local source = accent or PRESETS[key]
+
+    for k in pairs(P) do P[k] = nil end
+    for k, v in pairs(buildPalette(source, textColor)) do P[k] = v end
+
+    P.name = key
+    P.accentBase = source
+    P.textOverride = textColor
     return P.name
 end
-setTheme("Frost")
+
+applyTheme("Azure")
 
 local FONT = Enum.Font.GothamMedium
 local FONT_B = Enum.Font.GothamBold
@@ -126,15 +130,24 @@ local MONO = Enum.Font.Code
 
 local UI = {}
 UI.palette = P
-UI.version = "2"
-UI.themeOrder = THEME_ORDER
+UI.version = "3"
+UI.themeOrder = PRESET_ORDER
 
-function UI.setTheme(name)
-    return setTheme(name)
+function UI.setTheme(name, accent, textColor)
+    return applyTheme(name, accent, textColor)
 end
 
 function UI.themeNames()
-    return THEME_ORDER
+    return PRESET_ORDER
+end
+
+function UI.presets()
+    return PRESETS
+end
+
+-- palette for a colour without touching the live ui (preview swatches)
+function UI.preview(accent, textColor)
+    return buildPalette(accent or PRESETS.Azure, textColor)
 end
 
 ----------------------------------------------------------------
@@ -147,12 +160,6 @@ local READABLE_SCALE = 1.0       -- never scale type below its authored size
 local WIN_W, WIN_H = 760, 540
 local SIDEBAR = 172
 local TOPBAR = 52
-
-local function clamp(v, lo, hi)
-    if v < lo then return lo end
-    if v > hi then return hi end
-    return v
-end
 
 local function viewport()
     local cam = workspace.CurrentCamera
@@ -321,7 +328,7 @@ function UI.new(opts)
 
     local self = setmetatable({}, { __index = UI })
 
-    self.theme = setTheme(opts.theme)
+    self.theme = applyTheme(opts.theme, opts.accent, opts.text)
     self.title = opts.title or "NoctisHub"
     self.version = opts.version or ""
     self.tabs = {}
@@ -1494,6 +1501,283 @@ function Section:Textbox(text, default, placeholder, cb)
     end)
 
     return box
+end
+
+-- a real colour picker: saturation/value square, hue strip and a hex box
+function Section:ColorPicker(text, default, cb)
+    local px = function(n) return self:_px(n) end
+    local self_ = self
+    local color = default or P.accent
+
+    local row = frame(self.body, UDim2.new(1, 0, 0, px(40)), nil, P.cardHi, 0.44)
+    row.ZIndex = 6
+    self:_add(row)
+    corner(row, px(10))
+    local rs = stroke(row, P.line, 0.5, 1)
+
+    local t = label(row, tostring(text), px(14), P.text, FONT)
+    t.Position = UDim2.new(0, px(14), 0, 0)
+    t.Size = UDim2.new(1, -px(130), 1, 0)
+    t.ZIndex = 8
+
+    local hexLabel = label(row, "", px(12), P.dim, MONO, Enum.TextXAlignment.Right)
+    hexLabel.Size = UDim2.new(1, -px(88), 1, 0)
+    hexLabel.ZIndex = 8
+
+    local swatch = frame(row, UDim2.new(0, px(26), 0, px(26)), UDim2.new(1, -px(34), 0.5, -px(13)), color, 0)
+    swatch.ZIndex = 9
+    corner(swatch, px(8))
+    stroke(swatch, P.hairline, 0.45, 1)
+
+    local function hexOf(c)
+        return string.format("#%02X%02X%02X",
+            math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+    end
+
+    local function paintRow()
+        swatch.BackgroundColor3 = color
+        hexLabel.Text = hexOf(color)
+    end
+    paintRow()
+
+    local popup
+    local paintPopup
+
+    local function close()
+        if not popup then return end
+        local p = popup
+        popup = nil
+        tween(p, 0.12, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        task.delay(0.12, function()
+            if p then p:Destroy() end
+        end)
+    end
+
+    local function commit(c, silent)
+        color = c
+        paintRow()
+        if popup and paintPopup then paintPopup() end
+        if not silent then self_:_cb(cb, color) end
+    end
+
+    local function open()
+        if popup then close() return end
+
+        local win = self.tab and self.tab.win
+        local overlay = win and win.overlay or row:FindFirstAncestorWhichIsA("ScreenGui")
+        local origin = (win and win.root and win.root.AbsolutePosition) or Vector2.new(0, 0)
+        local scale = (win and win.scale) or 1
+
+        local abs, size = row.AbsolutePosition, row.AbsoluteSize
+        local w, h = px(238), px(236)
+        local x = (abs.X - origin.X) / scale
+        local y = (abs.Y - origin.Y) / scale + size.Y / scale + px(5)
+
+        local viewportH = (win and win.root and win.root.AbsoluteSize.Y) or 720
+        if y + h > viewportH / scale - px(10) then
+            y = math.max(px(10), (abs.Y - origin.Y) / scale - h - px(5))
+        end
+
+        popup = frame(overlay, UDim2.new(0, w, 0, h), UDim2.new(0, x, 0, y), P.panel2, 0.02)
+        popup.ZIndex = 45
+        corner(popup, px(12))
+        stroke(popup, P.accent, 0.45, 1)
+
+        local hue0, sat0, val0 = color:ToHSV()
+
+        local sq = frame(popup, UDim2.new(1, -px(32), 0, px(110)), UDim2.new(0, px(16), 0, px(16)),
+            Color3.fromHSV(hue0, 1, 1), 0)
+        sq.ZIndex = 46
+        sq.ClipsDescendants = true
+        corner(sq, px(9))
+
+        local white = frame(sq, UDim2.new(1, 0, 1, 0), nil, Color3.new(1, 1, 1), 0)
+        white.ZIndex = 47
+        gradient(white, ColorSequence.new(Color3.new(1, 1, 1), Color3.new(1, 1, 1)), 0,
+            NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }))
+
+        local black = frame(sq, UDim2.new(1, 0, 1, 0), nil, Color3.new(0, 0, 0), 0)
+        black.ZIndex = 48
+        gradient(black, ColorSequence.new(Color3.new(0, 0, 0), Color3.new(0, 0, 0)), 90,
+            NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) }))
+
+        local marker = Instance.new("Frame")
+        marker.Size = UDim2.fromOffset(px(14), px(14))
+        marker.BackgroundTransparency = 1
+        marker.ZIndex = 50
+        marker.Parent = sq
+        local markerRing = Instance.new("UIStroke")
+        markerRing.Color = Color3.new(1, 1, 1)
+        markerRing.Thickness = px(2)
+        markerRing.Transparency = 0.05
+        markerRing.Parent = marker
+        corner(marker, px(7))
+
+        local strip = frame(popup, UDim2.new(1, -px(32), 0, px(14)), UDim2.new(0, px(16), 0, px(134)), Color3.new(1, 1, 1), 0)
+        strip.ZIndex = 46
+        strip.ClipsDescendants = true
+        corner(strip, px(7))
+        gradient(strip, ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)),
+            ColorSequenceKeypoint.new(1 / 6, Color3.fromHSV(1 / 6, 1, 1)),
+            ColorSequenceKeypoint.new(2 / 6, Color3.fromHSV(2 / 6, 1, 1)),
+            ColorSequenceKeypoint.new(3 / 6, Color3.fromHSV(3 / 6, 1, 1)),
+            ColorSequenceKeypoint.new(4 / 6, Color3.fromHSV(4 / 6, 1, 1)),
+            ColorSequenceKeypoint.new(5 / 6, Color3.fromHSV(5 / 6, 1, 1)),
+            ColorSequenceKeypoint.new(1, Color3.fromHSV(1, 1, 1)),
+        }), 0)
+
+        local stripMarker = frame(strip, UDim2.new(0, px(4), 1, px(4)), nil, Color3.new(1, 1, 1), 0)
+        stripMarker.ZIndex = 47
+        corner(stripMarker, px(2))
+
+        local sqHit = Instance.new("TextButton")
+        sqHit.Size = UDim2.new(1, 0, 1, 0)
+        sqHit.BackgroundTransparency = 1
+        sqHit.Text = ""
+        sqHit.ZIndex = 51
+        sqHit.Parent = sq
+
+        local stripHit = Instance.new("TextButton")
+        stripHit.Size = UDim2.new(1, 0, 1, 0)
+        stripHit.BackgroundTransparency = 1
+        stripHit.Text = ""
+        stripHit.ZIndex = 47
+        stripHit.Parent = strip
+
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(0, px(96), 0, px(26))
+        box.Position = UDim2.new(0, px(16), 0, px(160))
+        box.BackgroundColor3 = P.card
+        box.BackgroundTransparency = 0.2
+        box.BorderSizePixel = 0
+        box.Font = MONO
+        box.TextSize = px(12)
+        box.TextColor3 = P.text
+        box.PlaceholderText = "#40A0FF"
+        box.PlaceholderColor3 = P.mute
+        box.Text = hexOf(color)
+        box.ClearTextOnFocus = false
+        box.ZIndex = 47
+        box.Parent = popup
+        corner(box, px(7))
+        stroke(box, P.line, 0.5, 1)
+
+        local preview = frame(popup, UDim2.new(0, px(26), 0, px(26)), UDim2.new(0, px(120), 0, px(160)), color, 0)
+        preview.ZIndex = 47
+        corner(preview, px(8))
+        stroke(preview, P.hairline, 0.45, 1)
+
+        local hint = label(popup, "drag - or type hex", px(11), P.mute, FONT, Enum.TextXAlignment.Right)
+        hint.Size = UDim2.new(0, px(84), 0, px(26))
+        hint.Position = UDim2.new(1, -px(100), 0, px(160))
+        hint.ZIndex = 47
+
+        paintPopup = function()
+            local hh, ss2, vv = color:ToHSV()
+            sq.BackgroundColor3 = Color3.fromHSV(hh, 1, 1)
+            marker.Position = UDim2.new(ss2, -px(7), 1 - vv, -px(7))
+            stripMarker.Position = UDim2.new(hh, -px(2), 0, 0)
+            box.Text = hexOf(color)
+            preview.BackgroundColor3 = color
+        end
+        paintPopup()
+
+        local function fromSquare(mx, my)
+            local absSq = sq.AbsolutePosition
+            local wpx = math.max(sq.AbsoluteSize.X, 1)
+            local hpx = math.max(sq.AbsoluteSize.Y, 1)
+            local ns = clamp((mx - absSq.X) / wpx, 0, 1)
+            local nv = 1 - clamp((my - absSq.Y) / hpx, 0, 1)
+            local hh = select(1, color:ToHSV())
+            commit(Color3.fromHSV(hh, ns, nv))
+        end
+
+        local function fromStrip(mx)
+            local absStrip = strip.AbsolutePosition
+            local wpx = math.max(strip.AbsoluteSize.X, 1)
+            local hh = clamp((mx - absStrip.X) / wpx, 0, 1)
+            local _, ss2, vv = color:ToHSV()
+            commit(Color3.fromHSV(hh, ss2, vv))
+        end
+
+        local dragging
+
+        sqHit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = "sv"
+                fromSquare(input.Position.X, input.Position.Y)
+            end
+        end)
+
+        stripHit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = "hue"
+                fromStrip(input.Position.X)
+            end
+        end)
+
+        trackConn(UserInputService.InputChanged:Connect(function(input)
+            if not dragging or not popup then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch then
+                if dragging == "sv" then
+                    fromSquare(input.Position.X, input.Position.Y)
+                else
+                    fromStrip(input.Position.X)
+                end
+            end
+        end))
+
+        trackConn(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = nil
+            end
+        end))
+
+        box.FocusLost:Connect(function()
+            local value = tostring(box.Text or "")
+            local r, g, b = value:match("^#?(%x%x)(%x%x)(%x%x)$")
+            if r then
+                commit(Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)))
+            else
+                box.Text = hexOf(color)
+            end
+        end)
+    end
+
+    local click = Instance.new("TextButton")
+    click.Size = UDim2.new(1, 0, 1, 0)
+    click.BackgroundTransparency = 1
+    click.Text = ""
+    click.ZIndex = 10
+    click.Parent = row
+
+    click.MouseEnter:Connect(function()
+        tween(rs, 0.14, { Transparency = 0.15, Color = P.accent })
+        tween(row, 0.14, { BackgroundTransparency = 0.22 })
+    end)
+    click.MouseLeave:Connect(function()
+        tween(rs, 0.14, { Transparency = 0.5, Color = P.line })
+        tween(row, 0.14, { BackgroundTransparency = 0.44 })
+    end)
+    click.MouseButton1Click:Connect(open)
+
+    trackConn(row:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+        if popup then close() end
+    end))
+
+    local handle = { Row = row, Swatch = swatch }
+    function handle:Get() return color end
+    function handle:Set(c, silent)
+        commit(c, silent)
+    end
+    function handle:Close() close() end
+    function handle:Hex() return hexOf(color) end
+    return handle
 end
 
 function Section:Dropdown(text, options, default, cb, multi)

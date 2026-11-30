@@ -111,6 +111,12 @@ function elements:Slider(text, parent, min, max, default, cb)
     return sec:Slider(text, min, max, default, cb)
 end
 
+function elements:ColorPicker(text, parent, default, cb)
+    local sec = asSection(parent)
+    if not sec then return end
+    return sec:ColorPicker(text, default, cb)
+end
+
 function elements:Keybind(text, parent, default, cb)
     local sec = asSection(parent)
     if not sec then return end

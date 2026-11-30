@@ -22,10 +22,25 @@ return function(Noctis)
     local app = {}
     Noctis.app = app
 
+    local function hexToColor(hex, fallback)
+        if type(hex) ~= "string" then return fallback end
+        local r, g, b = hex:match("^#?(%x%x)(%x%x)(%x%x)$")
+        if not r then return fallback end
+        return Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+    end
+
+    local function colorToHex(c)
+        if not c or c.R == nil then return nil end
+        return string.format("#%02X%02X%02X",
+            math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+    end
+
     local win = UI.new({
         title = "NoctisHub",
         version = Noctis.version,
-        theme = Noctis.getconfig("ui_theme") or "Frost",
+        theme = Noctis.getconfig("ui_theme") or "Azure",
+        accent = hexToColor(Noctis.getconfig("ui_accent")),
+        text = hexToColor(Noctis.getconfig("ui_text")),
         scale = Noctis.getconfig("ui_scale"),
     })
     Noctis.win = win
@@ -74,7 +89,7 @@ return function(Noctis)
 
     local home = win:Tab("Home")
     local hero = home:Section("Welcome")
-    hero:Headline("NoctisHub", "daylight build " .. tostring(Noctis.version))
+    hero:Headline("NoctisHub", "blue build " .. tostring(Noctis.version))
     hero:Label("Executor: " .. tostring(Noctis.executor))
     hero:Label("Server place id: " .. tostring(game.PlaceId))
     hero:Label("Game modules: " .. tostring(Noctis.gameCount or 0) .. " supported")
@@ -668,13 +683,81 @@ return function(Noctis)
 
     local settings = win:Tab("Settings")
 
-    local uiSec = settings:Section("Interface")
+    ------------------------------------------------------------------
+    -- appearance: one hue for everything, pickable
+    ------------------------------------------------------------------
 
-    local themeNames = (UI.themeNames and UI.themeNames()) or { "Frost", "Steel" }
-    uiSec:Dropdown("Theme", themeNames, win.theme or "Frost", function(value)
+    local lookSec = settings:Section("Appearance")
+    lookSec:Label("The window is built from a single hue - no white, no black - and you choose that hue below.", { size = 11, wrap = true })
+
+    local themeNames = (UI.themeNames and UI.themeNames()) or { "Azure", "Ocean", "Indigo", "Ice" }
+    local presets = (UI.presets and UI.presets()) or {}
+
+    local themeName = Noctis.getconfig("ui_theme") or "Azure"
+    local accentColor = hexToColor(Noctis.getconfig("ui_accent"), presets[themeName] or Color3.fromRGB(64, 158, 255))
+    local textColor = hexToColor(Noctis.getconfig("ui_text"))
+
+    local themePicker, accentPicker, textPicker
+
+    themePicker = lookSec:Dropdown("Preset", themeNames, themeName, function(value)
+        themeName = value
+        local preset = presets[value]
+        if preset and accentPicker then
+            accentColor = preset
+            accentPicker:Set(preset, true)
+        end
         Noctis.setconfig("ui_theme", value)
-        app.notify("Theme saved", value .. " - press Reload UI to see it", "info")
+        Noctis.setconfig("ui_accent", "")
+        app.notify("Preset selected", value .. " - Apply to reload", "info")
     end)
+
+    -- the picker fires on every pixel of a drag, so writes are batched instead
+    -- of hammering Config.json
+    local pending, flushQueued = {}, false
+    local function remember(key, value)
+        pending[key] = value
+        if flushQueued then return end
+        flushQueued = true
+        task.delay(0.4, function()
+            flushQueued = false
+            for k, v in pairs(pending) do
+                pending[k] = nil
+                Noctis.setconfig(k, v)
+            end
+        end)
+    end
+
+    accentPicker = lookSec:ColorPicker("GUI colour", accentColor, function(c)
+        accentColor = c
+        remember("ui_accent", colorToHex(c) or "")
+    end)
+
+    textPicker = lookSec:ColorPicker("Text colour", textColor or (UI.palette and UI.palette.text), function(c)
+        textColor = c
+        remember("ui_text", colorToHex(c) or "")
+    end)
+
+    lookSec:Button("Apply colours and reload", function()
+        Noctis.setconfig("ui_theme", themeName)
+        if accentColor then Noctis.setconfig("ui_accent", colorToHex(accentColor)) end
+        if textColor then Noctis.setconfig("ui_text", colorToHex(textColor)) end
+        app.notify("Applying", "NoctisHub restarts with your colours", "success")
+        if type(Noctis.reload) == "function" then
+            task.delay(0.25, function() Noctis.reload() end)
+        end
+    end)
+
+    lookSec:Button("Reset to the default blue", function()
+        Noctis.setconfig("ui_theme", "Azure")
+        Noctis.setconfig("ui_accent", "")
+        Noctis.setconfig("ui_text", "")
+        app.notify("Reset", "Default blue restored, reloading", "success")
+        if type(Noctis.reload) == "function" then
+            task.delay(0.25, function() Noctis.reload() end)
+        end
+    end)
+
+    local uiSec = settings:Section("Interface")
 
     -- guard the v2-only window methods so an older cached ui.lua cannot kill
     -- the whole window (it would only lose the scale control)

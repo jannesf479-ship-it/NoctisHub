@@ -14,8 +14,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/jannesf479-ship-it/No
 
 ## What it looks like
 
-A single 760×540 glass window with drifting blue gradients, in a light *Frost*
-theme by default (a *Steel* dark theme is one dropdown away in Settings):
+A single 760×540 glass window in one blue hue: every surface, border and label is
+a shade of the same colour, so there is no white, no grey and no black anywhere.
+The hue, the text colour and the size are all adjustable in Settings:
 
 | Tab | Contents |
 | --- | --- |
@@ -24,10 +25,16 @@ theme by default (a *Steel* dark theme is one dropdown away in Settings):
 | **Game** | the module for the current place, or a "not supported" card |
 | **Games** | searchable list of every supported place, one click to join |
 | **Tools** | dumper: modes, per-section toggles, full-game scan |
-| **Settings** | theme, UI scale, reload, menu key, persistence, config reset, unload |
+| **Settings** | preset, GUI colour, text colour, UI scale, reload, menu key, persistence, config reset, unload |
 
 The window can be dragged anywhere, minimised to a small glass pill (text only —
 there is no image icon anywhere in the UI), and reopened with `RightShift`.
+
+The palette is derived, not hand-picked per widget: you choose one accent colour
+and `ui.lua` builds the whole ramp from its hue (deep blue window → lighter cards
+→ pale ice-blue text). A *colour picker* in Settings gives you the saturation and
+value square, the hue strip and a hex field for both the GUI colour and the text
+colour; the four presets (Azure, Ocean, Indigo, Ice) are just starting points.
 
 Sizing is resolution independent: every measurement is authored against a 900px
 design height and then scaled into a root frame with a `UIScale`, which never
@@ -202,7 +209,9 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
   "settings": {
     "persist": false,
     "menu_key": "RightShift",
-    "ui_theme": "Frost",
+    "ui_theme": "Azure",
+    "ui_accent": "#40A0FF",
+    "ui_text": "",
     "ui_scale": 1.2,
     "dump_mode": "Standard",
     "hide_3d": false,
@@ -263,6 +272,17 @@ account you do not care about.
 
 ## Changelog
 
+**1.3.0 — one blue hue and a colour picker**
+
+- palette rewritten: the window is a single hue now — deep blue surfaces, lighter
+  cards, ice-blue text. No white, no grey, no black anywhere
+- new `Section:ColorPicker` widget: saturation/value square, hue strip, hex input,
+  live preview swatch
+- Settings → *Appearance*: preset dropdown, GUI colour picker, text colour picker,
+  apply-and-reload and a reset to the default blue; both colours are stored in
+  `Config.json`
+- presets Azure (default), Ocean, Indigo, Ice
+
 **1.2.0 — unload no longer blocks anything**
 
 - removed the per-place block file completely: unloading tears the session down
@@ -285,8 +305,8 @@ account you do not care about.
 - GUI rebuilt again: every size now derived from a 900px design height behind a
   `UIScale` (never below 1.0), so type and spacing stay proportional and legible
   at any resolution; window 760×540
-- two themes — **Frost** (light, default) and **Steel** (dark) — plus a live
-  *UI scale* slider and a *Reload UI* button that restarts the hub in place
+- theme controls plus a live *UI scale* slider and a *Reload UI* button that
+  restarts the hub in place
 - new motion: window grow-in, staggered section fades, tab slides, ripples,
   spring toggles, swept sheen, drifting gradients, toasts with timer bars
 - dumper rewritten: full-game scan (workspace tree, `ReplicatedStorage`, GUI,
