@@ -13,7 +13,7 @@
         no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
@@ -217,7 +217,7 @@ local HttpService = game:GetService("HttpService")
 local DEFAULTS = {
     persist = false,
     menu_key = "RightShift",
-    ui_theme = "Frost",
+    ui_theme = "Azure",
     dump_mode = "Standard",
     hide_3d = false,
     rejoin_on_kick = false,
