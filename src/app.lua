@@ -45,18 +45,15 @@ return function(Noctis)
     })
     Noctis.win = win
 
-    win:FooterButton("Unload NoctisHub", function()
-        Noctis.unload()
-    end, true)
-
-    -- the sidebar footer only exists on the desktop layout; on touch the bottom
-    -- bar holds the unload button alone, so the version stamp has no room there
+    -- no unload button: the X in the header is the one way out and it unloads
+    -- the whole hub. The sidebar footer is just the version stamp.
     local touchLayout = win.TouchLayout and win:TouchLayout() or false
     if win.footer and not touchLayout then
         local footerNote = Instance.new("TextLabel")
         footerNote.BackgroundTransparency = 1
+        footerNote.AnchorPoint = Vector2.new(0, 1)
         footerNote.Size = UDim2.new(1, 0, 0, 14)
-        footerNote.Position = UDim2.new(0, 0, 0, 2)
+        footerNote.Position = UDim2.new(0, 0, 1, 0)
         footerNote.Font = Enum.Font.Gotham
         footerNote.TextSize = 10
         footerNote.TextColor3 = UI.palette.mute
@@ -832,16 +829,12 @@ return function(Noctis)
             on and "NoctisHub will re-run itself after a teleport" or "Teleport re-run disabled", "info")
     end)
 
-    sessionSec:Label("Unload removes the window, every thread, every connection and the auto-execute entry. Nothing stays blocked - running the loader again brings it straight back.", { size = 11, wrap = true })
+    sessionSec:Label("Closing the window with the X removes every thread, every connection and the auto-execute entry. Nothing stays blocked - running the loader again brings it straight back.", { size = 11, wrap = true })
 
     sessionSec:Button("Reset saved settings", function()
         Noctis.resetConfig()
         app.notify("Reset", "Settings cleared, rejoin to start fresh", "success")
     end)
-
-    sessionSec:Button("Unload NoctisHub", function()
-        Noctis.unload()
-    end, { danger = true })
 
     local aboutSec = settings:Section("Build")
     aboutSec:Label("NoctisHub " .. tostring(Noctis.version), { size = 11 })

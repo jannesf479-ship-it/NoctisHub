@@ -26,9 +26,10 @@ on a desktop monitor and on a phone:
 | **Game** | the module for the current place, or a "not supported" card |
 | **Games** | searchable list of every supported place, one click to join |
 | **Tools** | dumper: modes, per-section toggles, full-game scan |
-| **Settings** | preset, GUI colour, text colour, UI scale, reload, menu key, persistence, config reset, unload |
+| **Settings** | preset, GUI colour, text colour, UI scale, reload, menu key, persistence, config reset |
 
-On a desktop the window can be dragged anywhere, minimised to a small pill (text
+On a desktop the window can be dragged by its header anywhere, minimised to a
+small pill (text
 only — there is no image icon anywhere in the UI) and reopened with `RightShift`.
 On a phone it fills the screen, the tab strip scrolls sideways under your thumb,
 and the same pill is one tap away.
@@ -76,8 +77,9 @@ Using it with a thumb is not an afterthought:
   scale), and the drag strips are a full row high
 - the ScreenGui requests `DeviceSafeInsets`, so notches, rounded corners and the
   home indicator cannot eat the close button
-- nothing is hover-only: toasts, the unload bar, the tab strip and the minimised
-  pill are all reachable by tap
+- nothing is hover-only: toasts, the tab strip and the minimised pill are all
+  reachable by tap, and hover effects are switched off entirely on touch so a tap
+  cannot leave a row stuck in its "hovered" look
 - `getgenv().NoctisHubForceMobile = true` forces the touch layout, which is how
   it gets tested without a phone
 
@@ -138,7 +140,7 @@ on your clipboard — the fastest way to find a part without scrolling a dump.
 
 ### Unload (the real one)
 
-`Unload NoctisHub` (sidebar, Settings, or the window's `x`) does a full teardown:
+The `X` in the header does a full teardown (there is no separate unload button):
 
 1. cancels every thread the hub spawned, so farm loops stop dead
 2. disconnects every signal it connected
@@ -310,6 +312,24 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.5.2 — drag that goes where your mouse goes, a calmer press effect, X only**
+
+- fixed: dragging the window snapped it by half its size on the first pixel,
+  because the frame was anchored at 0.5,0.5 while the drag maths worked from its
+  top-left `AbsolutePosition`. The window is now anchored 0,0 and is positioned
+  from its own size; dragging moves it exactly as far as the pointer moved and
+  cannot push it off screen
+- dragging starts from a dedicated header handle (everything left of the window
+  controls), so pressing minimise or close never nudges the window
+- new press feedback for buttons, header controls and tab chips: a short
+  colour flash inside the row plus a 1.5 % dip, all clipped to the row. The old
+  effect grew a bright rectangle past the button and over the neighbouring card
+- removed the *Unload NoctisHub* button from the sidebar and from Settings; the
+  `X` in the header is the single exit and performs the full teardown
+- fixed: unloading from the X cancelled its own thread half way through, which
+  could leave the GUI behind. The unload now skips the running thread
+- touch: hover effects are no longer attached, so a tapped row does not stay lit
 
 **1.5.1 — rounded panels and a close button you can actually hit**
 
