@@ -39,9 +39,9 @@
 -- Cmdr / AdminAbuse remotes are deliberately not wired up.
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
-    local registry = env.BrainrotPolice
+    local registry = env.NoctisHub
 
     local players = game:GetService("Players")
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -66,12 +66,12 @@ return function(section, data)
     setdata.code = setdata.code or ""
     setdata.node = setdata.node or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
     local pressDelay = math.clamp(tonumber(setdata.pressdelay) or 0.4, 0.1, 3)
     local searchRadius = math.clamp(tonumber(setdata.radius) or 60, 20, 300)
 
-    local LOG_FILE = "BrainrotPolice/presskey_traffic.txt"
+    local LOG_FILE = "NoctisHub/presskey_traffic.txt"
 
     ----------------------------------------------------------------
     -- helpers
@@ -101,18 +101,6 @@ return function(section, data)
 
     local function attr(name)
         return attrs()[name]
-    end
-
-    local function attrString(a)
-        local keys = {}
-        for k in pairs(a) do keys[#keys+1] = k end
-        table.sort(keys)
-
-        local out = {}
-        for _, k in ipairs(keys) do
-            out[#out+1] = k .. "=" .. tostring(a[k])
-        end
-        return table.concat(out, ", ")
     end
 
     -- leaderstats.Money is abbreviated ("1K", "2.5M", ...), leaderstats.Rebirths
@@ -161,26 +149,6 @@ return function(section, data)
         end)
     end
 
-    local function publish(name, text, filename)
-        if setclipboard then pcall(setclipboard, text) end
-        if filename and writefile then pcall(writefile, filename, text) end
-
-        local lines = 1
-        for _ in string.gmatch(text, "\n") do lines = lines + 1 end
-        print(string.format("[BrainrotPolice] %s: %d lines, copied%s", name, lines,
-            filename and (", saved to " .. filename) or ""))
-
-        local shown = 0
-        for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-            shown = shown + 1
-            if shown > 120 then
-                print("[BrainrotPolice] ... output truncated, full report is already copied")
-                break
-            end
-            print(line)
-        end
-    end
-
     ----------------------------------------------------------------
     -- net package
     ----------------------------------------------------------------
@@ -212,18 +180,6 @@ return function(section, data)
 
         if not ok then return nil, tostring(result) end
         return result, nil
-    end
-
-    local function netFire(name, ...)
-        local r = netRemote("RE", name)
-        if not r then return false, "missing RE/" .. tostring(name) end
-
-        local args = table.pack(...)
-        local ok = pcall(function()
-            r:FireServer(table.unpack(args, 1, args.n))
-        end)
-
-        return ok, nil
     end
 
     local function featureRemote(path, name)
@@ -262,34 +218,6 @@ return function(section, data)
     ----------------------------------------------------------------
     -- parsing helper for manual arguments
     ----------------------------------------------------------------
-
-    local function parseArgs(text)
-        text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if text == "" then return {} end
-
-        local out = {}
-
-        for piece in string.gmatch(text .. ",", "([^,]*),") do
-            local v = piece:gsub("^%s+", ""):gsub("%s+$", "")
-
-            if v == "true" then
-                out[#out+1] = true
-            elseif v == "false" then
-                out[#out+1] = false
-            elseif tonumber(v) then
-                out[#out+1] = tonumber(v)
-            elseif (v:sub(1, 1) == "{" and v:sub(-1) == "}") or (v:sub(1, 1) == "[" and v:sub(-1) == "]") then
-                local ok, decoded = pcall(function() return httpservice:JSONDecode(v) end)
-                if ok then out[#out+1] = decoded else out[#out+1] = v end
-            elseif v:sub(1, 1) == "\"" and v:sub(-1) == "\"" then
-                out[#out+1] = v:sub(2, -2)
-            else
-                out[#out+1] = v
-            end
-        end
-
-        return out
-    end
 
     ----------------------------------------------------------------
     -- keycaps
@@ -349,7 +277,7 @@ return function(section, data)
     local PRESS_RETRY = 1.2
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.PKPress then
                 local inside = attr("IsInsideOwnPlot") == true
                 local root = getRoot()
@@ -358,7 +286,7 @@ return function(section, data)
                     task.wait(0.5)
                 elseif not inside then
                     local note = attr("IsInsideOwnPlot")
-                    print("[BrainrotPolice] not inside your own plot (IsInsideOwnPlot=" .. tostring(note) .. "), waiting")
+                    print("[NoctisHub] not inside your own plot (IsInsideOwnPlot=" .. tostring(note) .. "), waiting")
                     task.wait(2)
                 else
                     local now = os.clock()
@@ -411,14 +339,14 @@ return function(section, data)
         end
 
         if not silent then
-            print(string.format("[BrainrotPolice] RF/Collect -> %s%s | money %s (%s -> %s)",
+            print(string.format("[NoctisHub] RF/Collect -> %s%s | money %s (%s -> %s)",
                 tostring(result), err and (" | " .. err) or "",
                 moneyText(), tostring(before), tostring(after)))
         end
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.PKCollect then
                 doCollect(true)
                 task.wait(1)
@@ -434,14 +362,14 @@ return function(section, data)
         task.wait(0.6)
 
         if not silent then
-            print(string.format("[BrainrotPolice] RF/Rebirth -> %s%s | rebirths %d -> %d | eligible %s",
+            print(string.format("[NoctisHub] RF/Rebirth -> %s%s | rebirths %d -> %d | eligible %s",
                 tostring(result), err and (" | " .. err) or "",
                 before, rebirthCount(), tostring(attr("PrestigeEligible"))))
         end
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.PKRebirth then
                 doRebirth(true)
                 task.wait(3)
@@ -479,14 +407,14 @@ return function(section, data)
         claimResults[#claimResults+1] = string.format("%s -> %s%s", job.label, tostring(result), err and (" (" .. err .. ")") or "")
 
         if not silent then
-            print("[BrainrotPolice] " .. claimResults[#claimResults])
+            print("[NoctisHub] " .. claimResults[#claimResults])
         end
 
         return result, err
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.PKClaim then
                 for _, job in ipairs(claimJobs) do
                     local flag = job.flag and attr(job.flag)
@@ -526,13 +454,13 @@ return function(section, data)
         -- the wheel may also hand out a reward through SpinResult, claim is best effort
 
         if not silent then
-            print(string.format("[BrainrotPolice] spin: tickets %d | request fired | claim -> %s",
+            print(string.format("[NoctisHub] spin: tickets %d | request fired | claim -> %s",
                 tickets, tostring(result)))
         end
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.PKSpin then
                 doSpin(true)
                 task.wait(5)
@@ -550,7 +478,7 @@ return function(section, data)
         local result, err = netInvoke("PurchaseUpgrade", id)
 
         if not silent then
-            print(string.format("[BrainrotPolice] RF/PurchaseUpgrade(%s) -> %s%s | money %s",
+            print(string.format("[NoctisHub] RF/PurchaseUpgrade(%s) -> %s%s | money %s",
                 tostring(id), tostring(result), err and (" | " .. err) or "", moneyText()))
         end
 
@@ -562,7 +490,7 @@ return function(section, data)
         local result, err = invokeFeature({ "SkillTreeRemotes" }, name, nodeId)
 
         if not silent then
-            print(string.format("[BrainrotPolice] %s(%s) -> %s%s", name, tostring(nodeId), tostring(result), err and (" | " .. err) or ""))
+            print(string.format("[NoctisHub] %s(%s) -> %s%s", name, tostring(nodeId), tostring(result), err and (" | " .. err) or ""))
         end
 
         return result, err
@@ -615,45 +543,6 @@ return function(section, data)
 
     local lastReport = ""
 
-    local function dumpConfigs()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        local cfg = replicatedstorage:FindFirstChild("Config")
-        add("=== Config modules ===")
-
-        if not cfg then
-            add("Config folder missing")
-        else
-            for _, name in ipairs(CONFIG_NAMES) do
-                local m = cfg:FindFirstChild(name)
-                if m and m:IsA("ModuleScript") then
-                    local ok, result = pcall(require, m)
-                    add(name .. ": " .. (ok and shallow(result, 0, {}) or ("require failed -> " .. tostring(result))))
-                else
-                    add(name .. ": missing")
-                end
-            end
-        end
-
-        local shared = replicatedstorage:FindFirstChild("Shared")
-        if shared then
-            add("")
-            add("=== plot utils ===")
-
-            for _, name in ipairs({ "PlotUtils", "State", "BallDropBallUtils", "BallDropFreeUtils", "UpgradesUtils" }) do
-                local m = shared:FindFirstChild(name)
-                if m and m:IsA("ModuleScript") then
-                    local ok, result = pcall(require, m)
-                    add(name .. ": " .. (ok and shallow(result, 0, {}) or ("require failed -> " .. tostring(result))))
-                end
-            end
-        end
-
-        lastReport = table.concat(L, "\n")
-        publish("config dump", lastReport, "BrainrotPolice/presskey_config.txt")
-    end
-
     local function plotsText()
         local L = {}
         local function add(s) L[#L+1] = tostring(s) end
@@ -669,40 +558,6 @@ return function(section, data)
                 add(string.format("%s | keys %d | pos %s", p.Name, keys, tostring(posOf(p))))
             end
         end
-
-        return table.concat(L, "\n")
-    end
-
-    local function statsText()
-        local a = attrs()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== Press Key to Drop! ===")
-        add("PlaceId: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId))
-        add(string.format("money %s | rebirths %d | prestige eligible %s",
-            moneyText(), rebirthCount(), tostring(a.PrestigeEligible)))
-
-        add(string.format("auto key farm: unlocked %s (tree %s) | enabled %s | running %s | speed tier %s",
-            tostring(a.AutoKeyFarmUnlocked), tostring(a.UpgradeTreeAutoFarmUnlocked),
-            tostring(a.AutoKeyFarmEnabled), tostring(a.AutoKeyFarmRunning),
-            tostring(a.AutoKeyFarmSpeedTier)))
-
-        add(string.format("plinko: %s | max level %s | charges %s | drops in flight %s",
-            tostring(a.CurrentPlinkoName), tostring(a.MaxPlinkoUnlocked),
-            tostring(a.PlinkoCharges), tostring(a.PlinkoDropsInFlight)))
-
-        add(string.format("spin tickets %s | keys regen %s | combo %s/%s",
-            tostring(a.SpinTickets), tostring(a.KeyboardKeyRegenTime),
-            tostring(a.KeyboardCombo), tostring(a.KeyboardComboMax)))
-
-        add(string.format("rewards: daily %s | playtime %s | daily quests %s | potions %s | event tokens %s",
-            tostring(a.DailyRewardAvailable), tostring(a.PlaytimeRewardAvailableCount),
-            tostring(a.DailyQuestClaimableCount), tostring(a.PotionTokenCount),
-            tostring(a.EventTokens)))
-
-        add("")
-        add(plotsText())
 
         return table.concat(L, "\n")
     end
@@ -771,42 +626,13 @@ return function(section, data)
         end
 
         local line = string.format("%s %s %s", os.date("%H:%M:%S"), tag, table.concat(parts, " | "))
-        print("[BrainrotPolice] " .. line)
+        print("[NoctisHub] " .. line)
 
         logBuf[#logBuf+1] = line
         if #logBuf > LOG_MAX then table.remove(logBuf, 1) end
     end
 
     local hookInstalled = false
-
-    local function installHook()
-        if hookInstalled then return true end
-        if not hookmetamethod or not getnamecallmethod then
-            print("[BrainrotPolice] no hookmetamethod, outgoing traffic cannot be logged")
-            return false
-        end
-
-        refreshWatched()
-
-        local wrap = newcclosure or function(f) return f end
-
-        local ok = pcall(function()
-            local original
-            original = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-                local method = getnamecallmethod()
-
-                if env.PKLog and watched[self] and (method == "FireServer" or method == "InvokeServer") then
-                    pcall(pushLog, "OUT " .. watched[self], ...)
-                end
-
-                return original(self, ...)
-            end))
-        end)
-
-        hookInstalled = ok
-        if not ok then print("[BrainrotPolice] could not hook __namecall") end
-        return ok
-    end
 
     local lastEvents = {}
 
@@ -845,18 +671,6 @@ return function(section, data)
 
     elements:Label("Press Key to Drop!", section)
 
-    elements:Button("Show Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print(text)
-    end)
-
-    elements:Button("Copy Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print("[BrainrotPolice] " .. (pcall(setclipboard, text) and "stats copied" or "could not copy"))
-    end)
-
     ----------------------------------------------------------------
     elements:Label("Keys", section)
 
@@ -864,7 +678,7 @@ return function(section, data)
         env.PKPress = v
         setdata.press = v
         env.setconfig("press", v)
-        print("[BrainrotPolice] auto press " .. (v and ("on, radius " .. searchRadius .. " studs") or "off"))
+        print("[NoctisHub] auto press " .. (v and ("on, radius " .. searchRadius .. " studs") or "off"))
     end)
 
     elements:Textbox("Press delay (seconds)", section, tostring(pressDelay), function(v)
@@ -888,13 +702,13 @@ return function(section, data)
     elements:Button("Press Nearest Key", section, function()
         local key, dist = nearestKey()
         if not key then
-            print("[BrainrotPolice] no keycaps found in workspace.Plots")
+            print("[NoctisHub] no keycaps found in workspace.Plots")
             return
         end
 
         tpTo(key.pos)
         task.wait(0.15)
-        print(string.format("[BrainrotPolice] stepped on %s (%.0f studs) in %s | inside own plot %s",
+        print(string.format("[NoctisHub] stepped on %s (%.0f studs) in %s | inside own plot %s",
             key.model.Name, dist or -1, key.plot.Name, tostring(attr("IsInsideOwnPlot"))))
     end)
 
@@ -909,12 +723,12 @@ return function(section, data)
         local attempts = { { "Enable" }, { "enable" }, { true }, { "Toggle" }, { "Start" }, { "Auto" } }
 
         if attr("AutoKeyFarmUnlocked") ~= true then
-            print("[BrainrotPolice] AutoKeyFarmUnlocked is false, the in-game auto farm needs the skill tree unlock")
+            print("[NoctisHub] AutoKeyFarmUnlocked is false, the in-game auto farm needs the skill tree unlock")
         end
 
         for _, args in ipairs(attempts) do
             local result, err = invokeFeature(paths[1], "AutoKeyFarmAction", table.unpack(args))
-            print(string.format("[BrainrotPolice] AutoKeyFarmAction(%s) -> %s%s | enabled %s | running %s",
+            print(string.format("[NoctisHub] AutoKeyFarmAction(%s) -> %s%s | enabled %s | running %s",
                 tostring(args[1]), tostring(result), err and (" (" .. err .. ")") or "",
                 tostring(attr("AutoKeyFarmEnabled")), tostring(attr("AutoKeyFarmRunning"))))
 
@@ -930,7 +744,7 @@ return function(section, data)
         env.PKCollect = v
         setdata.collect = v
         env.setconfig("collect", v)
-        print("[BrainrotPolice] auto collect " .. (v and "on" or "off"))
+        print("[NoctisHub] auto collect " .. (v and "on" or "off"))
     end)
 
     elements:Button("Collect Now", section, function()
@@ -941,7 +755,7 @@ return function(section, data)
         env.PKRebirth = v
         setdata.rebirth = v
         env.setconfig("rebirth", v)
-        print("[BrainrotPolice] auto rebirth " .. (v and "on" or "off"))
+        print("[NoctisHub] auto rebirth " .. (v and "on" or "off"))
     end)
 
     elements:Button("Rebirth Now", section, function()
@@ -956,21 +770,21 @@ return function(section, data)
             task.wait(0.4)
         end
 
-        print("[BrainrotPolice] money now " .. moneyText())
+        print("[NoctisHub] money now " .. moneyText())
     end)
 
     elements:Toggle("Auto Claim Rewards", section, setdata.claim, function(v)
         env.PKClaim = v
         setdata.claim = v
         env.setconfig("claim", v)
-        print("[BrainrotPolice] auto claim " .. (v and "on" or "off"))
+        print("[NoctisHub] auto claim " .. (v and "on" or "off"))
     end)
 
     elements:Toggle("Auto Spin", section, setdata.spin, function(v)
         env.PKSpin = v
         setdata.spin = v
         env.setconfig("spin", v)
-        print("[BrainrotPolice] auto spin " .. (v and ("on | tickets " .. tostring(attr("SpinTickets"))) or "off"))
+        print("[NoctisHub] auto spin " .. (v and ("on | tickets " .. tostring(attr("SpinTickets"))) or "off"))
     end)
 
     elements:Button("Spin Now", section, function()
@@ -987,7 +801,7 @@ return function(section, data)
 
     elements:Button("Buy Upgrade", section, function()
         if (setdata.node or "") == "" then
-            print("[BrainrotPolice] set an upgrade id first, use Dump Configs to see the ids")
+            print("[NoctisHub] set an upgrade id first, use Dump Configs to see the ids")
             return
         end
 
@@ -996,7 +810,7 @@ return function(section, data)
 
     elements:Button("Buy Skill Tree Node", section, function()
         if (setdata.node or "") == "" then
-            print("[BrainrotPolice] set a node id first")
+            print("[NoctisHub] set a node id first")
             return
         end
 
@@ -1005,7 +819,7 @@ return function(section, data)
 
     elements:Button("Buy Player Skill Node", section, function()
         if (setdata.node or "") == "" then
-            print("[BrainrotPolice] set a node id first")
+            print("[NoctisHub] set a node id first")
             return
         end
 
@@ -1014,19 +828,19 @@ return function(section, data)
 
     elements:Button("Unlock Ball Drop Level", section, function()
         local result, err = netInvoke("UnlockBallDropLevel")
-        print("[BrainrotPolice] RF/UnlockBallDropLevel -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
+        print("[NoctisHub] RF/UnlockBallDropLevel -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
             .. " | max level " .. tostring(attr("MaxPlinkoUnlocked")))
     end)
 
     elements:Button("Change Plinko World", section, function()
         local result, err = netInvoke("ChangePlinkoWorld")
-        print("[BrainrotPolice] RF/ChangePlinkoWorld -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
+        print("[NoctisHub] RF/ChangePlinkoWorld -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
             .. " | current " .. tostring(attr("CurrentPlinkoName")))
     end)
 
     elements:Button("Prestige", section, function()
         local result, err = netInvoke("PrestigeAction")
-        print("[BrainrotPolice] RF/PrestigeAction -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
+        print("[NoctisHub] RF/PrestigeAction -> " .. tostring(result) .. (err and (" (" .. err .. ")") or "")
             .. " | eligible " .. tostring(attr("PrestigeEligible")))
     end)
 
@@ -1035,32 +849,32 @@ return function(section, data)
 
     elements:Button("Quick Stack", section, function()
         local result, err = netInvoke("QuickStack")
-        print("[BrainrotPolice] RF/QuickStack -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] RF/QuickStack -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Equip Best Brainrots", section, function()
         local result, err = netInvoke("EquipBestBrainrots")
-        print("[BrainrotPolice] RF/EquipBestBrainrots -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] RF/EquipBestBrainrots -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Sell Slot", section, function()
         local result, err = netInvoke("SellSlot", 1)
-        print("[BrainrotPolice] RF/SellSlot(1) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] RF/SellSlot(1) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Pickup Slot", section, function()
         local result, err = netInvoke("PickupSlot", 1)
-        print("[BrainrotPolice] RF/PickupSlot(1) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] RF/PickupSlot(1) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Open Key Shop (action)", section, function()
         local result, err = invokeFeature({ "KeyboardSystem" }, "KeyShopAction", "Open")
-        print("[BrainrotPolice] KeyShopAction(Open) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] KeyShopAction(Open) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Keyboard Orders (action)", section, function()
         local result, err = invokeFeature({ "KeyboardOrders" }, "KeyboardOrdersAction", "Get")
-        print("[BrainrotPolice] KeyboardOrdersAction(Get) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
+        print("[NoctisHub] KeyboardOrdersAction(Get) -> " .. tostring(result) .. (err and (" (" .. err .. ")") or ""))
     end)
 
     ----------------------------------------------------------------
@@ -1073,149 +887,23 @@ return function(section, data)
 
     elements:Button("Redeem Code", section, function()
         if (setdata.code or "") == "" then
-            print("[BrainrotPolice] enter a code first")
+            print("[NoctisHub] enter a code first")
             return
         end
 
         local result, err = netInvoke("RedeemCode", setdata.code)
-        print(string.format("[BrainrotPolice] RF/RedeemCode(%s) -> %s%s",
+        print(string.format("[NoctisHub] RF/RedeemCode(%s) -> %s%s",
             setdata.code, tostring(result), err and (" (" .. err .. ")") or ""))
     end)
 
     elements:Button("Teleport (WorldTravelSystem)", section, function()
         local result, err = fireFeature({ "WorldTravelSystem" }, "TeleportRequest")
-        print("[BrainrotPolice] TeleportRequest fired " .. (err and ("error: " .. err) or "ok"))
+        print("[NoctisHub] TeleportRequest fired " .. (err and ("error: " .. err) or "ok"))
     end)
 
     elements:Button("Request Rejoin", section, function()
         local result, err = fireFeature({ "AutoRejoinSystem" }, "RequestRejoin")
-        print("[BrainrotPolice] RequestRejoin fired " .. (err and ("error: " .. err) or "ok"))
-    end)
-
-    ----------------------------------------------------------------
-    elements:Label("Diagnostics", section)
-
-    elements:Button("Dump Configs", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpConfigs)
-            if not ok then print("[BrainrotPolice] config dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    local logOn = false
-
-    elements:Toggle("Log Remote Traffic", section, false, function(v)
-        env.PKLog = v
-
-        if v then
-            logOn = true
-            installHook()
-            print("[BrainrotPolice] logging on, press one key by hand / collect / buy one upgrade")
-        elseif logOn then
-            logOn = false
-            if writefile and #logBuf > 0 then pcall(writefile, LOG_FILE, table.concat(logBuf, "\n")) end
-            print("[BrainrotPolice] logging off, saved to " .. LOG_FILE)
-        end
-    end)
-
-    elements:Button("Copy Traffic Log", section, function()
-        if #logBuf == 0 then
-            print("[BrainrotPolice] traffic log is empty")
-            return
-        end
-
-        local ok = pcall(setclipboard, table.concat(logBuf, "\n"))
-        print("[BrainrotPolice] " .. (ok and ("copied " .. #logBuf .. " lines") or "could not copy"))
-    end)
-
-    elements:Button("Clear Traffic Log", section, function()
-        logBuf = {}
-        print("[BrainrotPolice] traffic log cleared")
-    end)
-
-    elements:Button("Show Last Server Events", section, function()
-        if #lastEvents == 0 then
-            print("[BrainrotPolice] no server events seen yet")
-            return
-        end
-
-        for i = math.max(1, #lastEvents - 29), #lastEvents do
-            print(string.format("  %d: %s", i, lastEvents[i]))
-        end
-    end)
-
-    elements:Button("Copy Last Server Events", section, function()
-        if #lastEvents == 0 then
-            print("[BrainrotPolice] no server events seen yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, table.concat(lastEvents, "\n"))
-        print("[BrainrotPolice] " .. (ok and "events copied" or "could not copy"))
-    end)
-
-    elements:Button("Copy Last Report", section, function()
-        if lastReport == "" then
-            print("[BrainrotPolice] nothing captured yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, lastReport)
-        print("[BrainrotPolice] " .. (ok and "report copied" or "could not copy"))
-    end)
-
-    ----------------------------------------------------------------
-    elements:Label("Manual remote tool", section)
-
-    local netNames = {}
-    local nf = netFolder()
-    if nf then
-        for _, r in ipairs(nf:GetChildren()) do
-            if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") or r:IsA("UnreliableRemoteEvent") then
-                netNames[#netNames+1] = r.Name
-            end
-        end
-        table.sort(netNames)
-    end
-
-    local manualRemote = netNames[1] or "RF/Collect"
-
-    if #netNames > 0 then
-        elements:Dropdown("Net remote", section, netNames, manualRemote, function(v)
-            manualRemote = v
-        end)
-    end
-
-    elements:Textbox("Arguments (comma separated, JSON allowed)", section, setdata.args or "", function(v)
-        setdata.args = v
-        env.setconfig("args", v)
-    end)
-
-    elements:Button("Run Net Remote", section, function()
-        -- resolve by the full child name, they already carry the RF/ or RE/ prefix
-        local f = netFolder()
-        local remote = f and f:FindFirstChild(manualRemote)
-
-        if not remote then
-            print("[BrainrotPolice] remote not found: " .. tostring(manualRemote))
-            return
-        end
-
-        local args = parseArgs(setdata.args or "")
-        local ok, err
-
-        if remote:IsA("RemoteFunction") then
-            local result
-            ok, result = pcall(function()
-                return remote:InvokeServer(table.unpack(args))
-            end)
-            print(string.format("[BrainrotPolice] %s -> %s", manualRemote, tostring(result)))
-        else
-            ok, err = pcall(function()
-                remote:FireServer(table.unpack(args))
-            end)
-            print("[BrainrotPolice] " .. manualRemote .. " " .. (ok and "fired" or ("failed: " .. tostring(err))))
-        end
+        print("[NoctisHub] RequestRejoin fired " .. (err and ("error: " .. err) or "ok"))
     end)
 
     connectEvents()

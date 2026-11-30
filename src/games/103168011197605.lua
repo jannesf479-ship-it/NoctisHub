@@ -32,9 +32,9 @@
 --     Playtime, SessionPlaytime, ProgressSaved, Admin, Streak
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
-    local registry = env.BrainrotPolice
+    local registry = env.NoctisHub
 
     local players = game:GetService("Players")
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -53,9 +53,9 @@ return function(section, data)
     setdata.emptyonly = setdata.emptyonly or true
     setdata.chair = setdata.chair or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
-    local LOG_FILE = "BrainrotPolice/sizeduel_traffic.txt"
+    local LOG_FILE = "NoctisHub/sizeduel_traffic.txt"
 
     ----------------------------------------------------------------
     -- helpers
@@ -91,12 +91,6 @@ return function(section, data)
         return nil
     end
 
-    local function leaderstat(name)
-        local ls = plr:FindFirstChild("leaderstats")
-        local stat = ls and ls:FindFirstChild(name)
-        return stat and stat.Value or nil
-    end
-
     local function tweenTo(pos)
         local root = getRoot()
         if not root or not pos then return false end
@@ -121,26 +115,6 @@ return function(section, data)
         end
 
         return false
-    end
-
-    local function publish(name, text, filename)
-        if setclipboard then pcall(setclipboard, text) end
-        if filename and writefile then pcall(writefile, filename, text) end
-
-        local lines = 1
-        for _ in string.gmatch(text, "\n") do lines = lines + 1 end
-        print(string.format("[BrainrotPolice] %s: %d lines, copied%s", name, lines,
-            filename and (", saved to " .. filename) or ""))
-
-        local shown = 0
-        for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-            shown = shown + 1
-            if shown > 120 then
-                print("[BrainrotPolice] ... output truncated, full report is already copied")
-                break
-            end
-            print(line)
-        end
     end
 
     local lastReport = ""
@@ -279,7 +253,7 @@ return function(section, data)
 
         local seat, prompt = freeSeat(t)
         if not seat then
-            print("[BrainrotPolice] no free seat at " .. t.name)
+            print("[NoctisHub] no free seat at " .. t.name)
             return false
         end
 
@@ -287,7 +261,7 @@ return function(section, data)
         task.wait(0.15)
         firePrompt(prompt)
 
-        print(string.format("[BrainrotPolice] sat at %s | %s | hard %s | %s",
+        print(string.format("[NoctisHub] sat at %s | %s | hard %s | %s",
             t.name, t.category, tostring(t.hard), t.status))
         return true
     end
@@ -308,37 +282,12 @@ return function(section, data)
             end
         end
 
-        print("[BrainrotPolice] stand up prompts fired: " .. found)
+        print("[NoctisHub] stand up prompts fired: " .. found)
         return found
     end
 
-    local function tableText()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== tables ===")
-
-        local list = tableList()
-        table.sort(list, function(a, b)
-            if a.category == b.category then
-                if a.hard == b.hard then return a.status < b.status end
-                return a.hard and not b.hard
-            end
-            return a.category < b.category
-        end)
-
-        for _, t in ipairs(list) do
-            add(string.format("%-16s | %-14s | hard %-5s | %3d/%d seats | %s | %s",
-                t.name, t.category, tostring(t.hard), t.occupied, #t.seats,
-                t.status, t.domain))
-        end
-
-        add("total tables: " .. #list)
-        return table.concat(L, "\n")
-    end
-
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.SDSit then
                 local char = plr.Character
                 local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -419,22 +368,22 @@ return function(section, data)
         for _, c in ipairs(chairList()) do
             if c.id == id then
                 if not c.buy then
-                    print("[BrainrotPolice] " .. id .. " has no BuyPrompt (already owned?)")
+                    print("[NoctisHub] " .. id .. " has no BuyPrompt (already owned?)")
                     return false
                 end
 
                 tweenTo(c.pos)
                 task.wait(0.15)
                 firePrompt(c.buy)
-                print(string.format("[BrainrotPolice] bought %s (%s) | coins before %s",
+                print(string.format("[NoctisHub] bought %s (%s) | coins before %s",
                     c.name, c.price, tostring(attr("Coins"))))
                 task.wait(0.8)
-                print("[BrainrotPolice] coins after " .. tostring(attr("Coins")))
+                print("[NoctisHub] coins after " .. tostring(attr("Coins")))
                 return true
             end
         end
 
-        print("[BrainrotPolice] chair not found: " .. tostring(id))
+        print("[NoctisHub] chair not found: " .. tostring(id))
         return false
     end
 
@@ -490,23 +439,23 @@ return function(section, data)
                 local ok = pcall(function() entry.button:Activate() end)
                 if ok then
                     clicked = clicked + 1
-                    print("[BrainrotPolice] clicked " .. entry.label)
+                    print("[NoctisHub] clicked " .. entry.label)
                     task.wait(0.3)
                 end
             end
         end
 
         if clicked == 0 then
-            print("[BrainrotPolice] no claim buttons matched, use List GUI Buttons and send the names")
+            print("[NoctisHub] no claim buttons matched, use List GUI Buttons and send the names")
         else
-            print("[BrainrotPolice] clicked " .. clicked .. " buttons | coins " .. tostring(attr("Coins")))
+            print("[NoctisHub] clicked " .. clicked .. " buttons | coins " .. tostring(attr("Coins")))
         end
 
         return clicked
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.SDClaim then
                 clickRewards()
                 task.wait(20)
@@ -533,36 +482,6 @@ return function(section, data)
     ----------------------------------------------------------------
     -- stats
     ----------------------------------------------------------------
-
-    local function statsText()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== Guess The Real Size! ===")
-        add("PlaceId: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId))
-        add(string.format("IQ %s | Precision %s | Streak %s | Wins %s",
-            tostring(leaderstat("IQ")), tostring(leaderstat("Precision")),
-            tostring(leaderstat("Streak")), tostring(leaderstat("Wins"))))
-        add(string.format("Coins %s | Hints %s | Inks %s | IQ multiplier %s",
-            tostring(attr("Coins")), tostring(attr("Hints")),
-            tostring(attr("Inks")), tostring(attr("IQMultiplier"))))
-        add(string.format("chair %s | blaster %s | kill effect %s",
-            tostring(attr("Chair")), tostring(attr("Blaster")), tostring(attr("Kill"))))
-        add(string.format("freezes %s | revives %s | sabotages %s | scares %s",
-            tostring(attr("Freezes")), tostring(attr("Revives")),
-            tostring(attr("Sabotages")), tostring(attr("Scares"))))
-        add(string.format("playtime %s | session %s | progress saved %s",
-            tostring(attr("Playtime")), tostring(attr("SessionPlaytime")),
-            tostring(attr("ProgressSaved"))))
-        add(string.format("passes: x2Coins %s | x2IQ %s | x2Wins %s | admin %s",
-            tostring(attr("Pass_x2Coins")), tostring(attr("Pass_x2IQ")),
-            tostring(attr("Pass_x2Wins")), tostring(attr("Admin"))))
-
-        add("")
-        add(tableText())
-
-        return table.concat(L, "\n")
-    end
 
     ----------------------------------------------------------------
     -- remote logging
@@ -605,35 +524,13 @@ return function(section, data)
         end
 
         local line = string.format("%s %s %s", os.date("%H:%M:%S"), tag, table.concat(parts, " | "))
-        print("[BrainrotPolice] " .. line)
+        print("[NoctisHub] " .. line)
 
         logBuf[#logBuf+1] = line
         if #logBuf > LOG_MAX then table.remove(logBuf, 1) end
     end
 
     local hookInstalled = false
-
-    local function installHook()
-        if hookInstalled then return true end
-        if not hookmetamethod or not getnamecallmethod then return false end
-
-        local wrap = newcclosure or function(f) return f end
-        local remote = eventRemote()
-
-        local ok = pcall(function()
-            local original
-            original = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-                if env.SDLog and self == remote and getnamecallmethod() == "FireServer" then
-                    pcall(pushLog, "OUT SizeDuel.Event", ...)
-                end
-
-                return original(self, ...)
-            end))
-        end)
-
-        hookInstalled = ok
-        return ok
-    end
 
     local function connectEvent()
         local remote = eventRemote()
@@ -694,66 +591,14 @@ return function(section, data)
         return tostring(v)
     end
 
-    local function dumpModules()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        local folder = replicatedstorage:FindFirstChild("SizeDuel")
-
-        add("=== SizeDuel modules ===")
-        add("PlaceId: " .. tostring(game.PlaceId))
-
-        if not folder then
-            add("SizeDuel folder missing")
-        else
-            for _, name in ipairs(MODULES) do
-                local m = folder:FindFirstChild(name)
-
-                if m and m:IsA("ModuleScript") then
-                    local ok, value = pcall(require, m)
-                    add(name .. ": " .. (ok and shallow(value, 0, {}) or ("require failed -> " .. tostring(value))))
-                else
-                    add(name .. ": missing")
-                end
-            end
-
-            add("")
-            add("=== full folder ===")
-            for _, c in ipairs(folder:GetChildren()) do
-                add(c.ClassName .. " | " .. c.Name)
-            end
-        end
-
-        lastReport = table.concat(L, "\n")
-        publish("module dump", lastReport, "BrainrotPolice/sizeduel_modules.txt")
-    end
-
     ----------------------------------------------------------------
     -- ui
     ----------------------------------------------------------------
 
     elements:Label("Guess The Real Size!", section)
 
-    elements:Button("Show Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print(text)
-    end)
-
-    elements:Button("Copy Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print("[BrainrotPolice] " .. (pcall(setclipboard, text) and "stats copied" or "could not copy"))
-    end)
-
     ----------------------------------------------------------------
     elements:Label("Tables", section)
-
-    elements:Button("List Tables", section, function()
-        local text = tableText()
-        lastReport = text
-        print(text)
-    end)
 
     local cats = categories()
 
@@ -776,7 +621,7 @@ return function(section, data)
         local t = bestTable()
 
         if not t then
-            print("[BrainrotPolice] no matching table, loosen the filters or press List Tables")
+            print("[NoctisHub] no matching table, loosen the filters or press List Tables")
             return
         end
 
@@ -790,9 +635,9 @@ return function(section, data)
 
         if v then
             local t = bestTable()
-            print("[BrainrotPolice] auto sit on" .. (t and (" | target " .. t.name .. " (" .. t.category .. ")") or " | no matching table"))
+            print("[NoctisHub] auto sit on" .. (t and (" | target " .. t.name .. " (" .. t.category .. ")") or " | no matching table"))
         else
-            print("[BrainrotPolice] auto sit off")
+            print("[NoctisHub] auto sit off")
         end
     end)
 
@@ -821,7 +666,7 @@ return function(section, data)
 
     elements:Button("Buy Selected Chair", section, function()
         if (setdata.chair or "") == "" then
-            print("[BrainrotPolice] pick a chair first")
+            print("[NoctisHub] pick a chair first")
             return
         end
 
@@ -832,12 +677,12 @@ return function(section, data)
         for _, c in ipairs(chairList()) do
             if c.id == setdata.chair then
                 tweenTo(c.pos)
-                print("[BrainrotPolice] teleported to " .. c.name .. " (" .. c.price .. ")")
+                print("[NoctisHub] teleported to " .. c.name .. " (" .. c.price .. ")")
                 return
             end
         end
 
-        print("[BrainrotPolice] chair not found")
+        print("[NoctisHub] chair not found")
     end)
 
     ----------------------------------------------------------------
@@ -857,64 +702,7 @@ return function(section, data)
         env.SDClaim = v
         setdata.claim = v
         env.setconfig("claim", v)
-        print("[BrainrotPolice] auto claim " .. (v and "on" or "off"))
-    end)
-
-    ----------------------------------------------------------------
-    elements:Label("Diagnostics", section)
-
-    local logWasOn = false
-
-    elements:Toggle("Log SizeDuel.Event", section, false, function(v)
-        env.SDLog = v
-
-        if v then
-            logWasOn = true
-            installHook()
-            print("[BrainrotPolice] logging on, sit at a table / buy a chair / claim a reward")
-        elseif logWasOn then
-            logWasOn = false
-            if writefile and #logBuf > 0 then pcall(writefile, LOG_FILE, table.concat(logBuf, "\n")) end
-            print("[BrainrotPolice] logging off, saved to " .. LOG_FILE)
-        end
-    end)
-
-    elements:Button("Copy Event Log", section, function()
-        if #logBuf == 0 then
-            print("[BrainrotPolice] event log is empty")
-            return
-        end
-
-        local ok = pcall(setclipboard, table.concat(logBuf, "\n"))
-        print("[BrainrotPolice] " .. (ok and ("copied " .. #logBuf .. " lines") or "could not copy"))
-    end)
-
-    elements:Button("Fire SizeDuel.Event", section, function()
-        local remote = eventRemote()
-        if not remote then
-            print("[BrainrotPolice] SizeDuel.Event not found")
-            return
-        end
-
-        pcall(function() remote:FireServer() end)
-        print("[BrainrotPolice] SizeDuel.Event fired with no arguments")
-    end)
-
-    elements:Button("Dump Modules", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpModules)
-            if not ok then print("[BrainrotPolice] module dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    elements:Button("Copy Last Report", section, function()
-        if lastReport == "" then
-            print("[BrainrotPolice] nothing captured yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, lastReport)
-        print("[BrainrotPolice] " .. (ok and "report copied" or "could not copy"))
+        print("[NoctisHub] auto claim " .. (v and "on" or "off"))
     end)
 
     connectEvent()

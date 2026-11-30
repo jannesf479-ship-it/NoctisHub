@@ -1,7 +1,7 @@
 -- Sell Wheat!
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -19,7 +19,7 @@ return function(section, data)
     setdata.collect = setdata.collect or false
     setdata.collectdelay = setdata.collectdelay or 0.5
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local sellDelay = tonumber(setdata.selldelay) or 1
     local collectDelay = tonumber(setdata.collectdelay) or 0.5
@@ -85,9 +85,9 @@ return function(section, data)
                 local objects = myPlacedObjects()
 
                 if not announced then
-                    print("[BrainrotPolice] Auto Collect: " .. #objects .. " placed objects")
+                    print("[NoctisHub] Auto Collect: " .. #objects .. " placed objects")
                     if #objects == 0 then
-                        warn("[BrainrotPolice] nothing found in workspace.PlacedObjects." .. plr.Name)
+                        warn("[NoctisHub] nothing found in workspace.PlacedObjects." .. plr.Name)
                     end
                     announced = true
                 end

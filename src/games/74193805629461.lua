@@ -1,7 +1,7 @@
 -- Mining / stage game (PlaceId 74193805629461)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -23,7 +23,7 @@ return function(section, data)
     setdata.rebirth = setdata.rebirth or false
     setdata.upgrade = setdata.upgrade or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local FARM_DELAY = 0.2
     local GRAB_TIME = 1.5
@@ -265,7 +265,7 @@ return function(section, data)
 
                     if not spawnFolder() then
                         if not warned then
-                            warn("[BrainrotPolice] Stages > Stage "
+                            warn("[NoctisHub] Stages > Stage "
                                 .. stageNumber .. " > Spawnpoints not found")
                             warned = true
                         end
@@ -323,7 +323,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.Server.SellAllLoot not found")
+                    warn("[NoctisHub] Remotes.Server.SellAllLoot not found")
                     warned = true
                 end
 
@@ -351,7 +351,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.Server.Click not found")
+                    warn("[NoctisHub] Remotes.Server.Click not found")
                     warned = true
                 end
 
@@ -381,7 +381,7 @@ return function(section, data)
                     -- the server ignores it when there is not enough cash
                     pcall(function() ev:FireServer("Cash") end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.Server.UpgradeSlot not found")
+                    warn("[NoctisHub] Remotes.Server.UpgradeSlot not found")
                     warned = true
                 end
 
@@ -410,7 +410,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer("Rebirth") end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.Server.Rebirth not found")
+                    warn("[NoctisHub] Remotes.Server.Rebirth not found")
                     warned = true
                 end
 

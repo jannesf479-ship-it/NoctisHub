@@ -21,9 +21,9 @@
 -- SfxVolume, MusicVolume, ActiveRun.
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
-    local registry = env.BrainrotPolice
+    local registry = env.NoctisHub
 
     local players = game:GetService("Players")
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -39,7 +39,7 @@ return function(section, data)
     setdata.args = setdata.args or ""
     setdata.class = setdata.class or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
     ----------------------------------------------------------------
     -- helpers
@@ -70,24 +70,6 @@ return function(section, data)
         return nil
     end
 
-    local function attrsOf()
-        local ok, attrs = pcall(function() return plr:GetAttributes() end)
-        if not ok or not attrs then return {} end
-        return attrs
-    end
-
-    local function attrString(attrs)
-        local keys = {}
-        for k in pairs(attrs) do keys[#keys+1] = k end
-        table.sort(keys)
-
-        local out = {}
-        for _, k in ipairs(keys) do
-            out[#out+1] = k .. "=" .. tostring(attrs[k])
-        end
-        return table.concat(out, ", ")
-    end
-
     local function posOf(inst)
         if not inst then return nil end
         if inst:IsA("BasePart") then return inst.Position end
@@ -100,13 +82,6 @@ return function(section, data)
         return part and part.Position or nil
     end
 
-    local function fullName(inst)
-        local ok, name = pcall(function() return inst:GetFullName() end)
-        if not ok then return tostring(inst) end
-        if #name > 200 then name = name:sub(1, 200) .. "..." end
-        return name
-    end
-
     local function tpTo(pos)
         local root = getRoot()
         if not root or not pos then return false end
@@ -116,26 +91,6 @@ return function(section, data)
             root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
             root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
         end)
-    end
-
-    local function publish(name, text, filename)
-        if setclipboard then pcall(setclipboard, text) end
-        if filename and writefile then pcall(writefile, filename, text) end
-
-        local lines = 1
-        for _ in string.gmatch(text, "\n") do lines = lines + 1 end
-        print(string.format("[BrainrotPolice] %s: %d lines, copied%s", name, lines,
-            filename and (", saved to " .. filename) or ""))
-
-        local shown = 0
-        for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-            shown = shown + 1
-            if shown > 120 then
-                print("[BrainrotPolice] ... output truncated, full report is already copied")
-                break
-            end
-            print(line)
-        end
     end
 
     local lastReport = ""
@@ -178,7 +133,7 @@ return function(section, data)
     local function callRemote(name, method, argsText)
         local r = remote(name)
         if not r then
-            print("[BrainrotPolice] remote not found: " .. tostring(name))
+            print("[NoctisHub] remote not found: " .. tostring(name))
             return nil
         end
 
@@ -186,7 +141,7 @@ return function(section, data)
 
         if method == "InvokeServer" then
             if not r:IsA("RemoteFunction") then
-                print("[BrainrotPolice] " .. name .. " is a " .. r.ClassName .. ", use FireServer")
+                print("[NoctisHub] " .. name .. " is a " .. r.ClassName .. ", use FireServer")
                 return nil
             end
 
@@ -195,16 +150,16 @@ return function(section, data)
             end)
 
             if not ok then
-                print("[BrainrotPolice] " .. name .. " invoke failed: " .. tostring(result))
+                print("[NoctisHub] " .. name .. " invoke failed: " .. tostring(result))
                 return nil
             end
 
-            print("[BrainrotPolice] " .. name .. " returned: " .. tostring(result))
+            print("[NoctisHub] " .. name .. " returned: " .. tostring(result))
             return result
         end
 
         if not r:IsA("RemoteEvent") and not r:IsA("UnreliableRemoteEvent") then
-            print("[BrainrotPolice] " .. name .. " is a " .. r.ClassName .. ", use InvokeServer")
+            print("[NoctisHub] " .. name .. " is a " .. r.ClassName .. ", use InvokeServer")
             return nil
         end
 
@@ -212,7 +167,7 @@ return function(section, data)
             r:FireServer(table.unpack(args, 1, #args))
         end)
 
-        print("[BrainrotPolice] " .. name .. (ok and " fired" or (" failed: " .. tostring(err))))
+        print("[NoctisHub] " .. name .. (ok and " fired" or (" failed: " .. tostring(err))))
         return ok
     end
 
@@ -251,7 +206,7 @@ return function(section, data)
     local function claimDaily(silent)
         local r = remote("GemDailyClaim")
         if not r then
-            print("[BrainrotPolice] GemDailyClaim remote missing")
+            print("[NoctisHub] GemDailyClaim remote missing")
             return nil
         end
 
@@ -259,7 +214,7 @@ return function(section, data)
         local ok, result = pcall(function() return r:InvokeServer() end)
 
         if not ok then
-            print("[BrainrotPolice] daily claim failed: " .. tostring(result))
+            print("[NoctisHub] daily claim failed: " .. tostring(result))
             return nil
         end
 
@@ -267,7 +222,7 @@ return function(section, data)
         local g1 = tonumber(attr("Gems")) or 0
 
         if not silent then
-            print(string.format("[BrainrotPolice] daily claim -> %s | gems %d -> %d (%+d) | %s",
+            print(string.format("[NoctisHub] daily claim -> %s | gems %d -> %d (%+d) | %s",
                 tostring(result), g0, g1, g1 - g0, dailyStatus()))
         end
 
@@ -275,7 +230,7 @@ return function(section, data)
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHDaily then
                 local claimable = attr("DailyClaimable") == true
                 local left = daysLeft()
@@ -309,7 +264,7 @@ return function(section, data)
     local function claimGroupReward()
         local prompt = groupPrompt()
         if not prompt then
-            print("[BrainrotPolice] GroupRewardPrompt not found")
+            print("[NoctisHub] GroupRewardPrompt not found")
             return false
         end
 
@@ -325,12 +280,12 @@ return function(section, data)
         end)
 
         if fireproximityprompt then pcall(fireproximityprompt, prompt) end
-        print("[BrainrotPolice] fired GroupRewardPrompt | state " .. tostring(attr("GroupRewardState")))
+        print("[NoctisHub] fired GroupRewardPrompt | state " .. tostring(attr("GroupRewardState")))
         return true
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHGroup then
                 local state = tostring(attr("GroupRewardState"))
                 if state == "claimable" or state == "ready" or state == "unclaimed" then
@@ -393,7 +348,7 @@ return function(section, data)
     local function tryClassAction(className)
         local r = remote("ClassAction")
         if not r then
-            print("[BrainrotPolice] ClassAction remote missing")
+            print("[NoctisHub] ClassAction remote missing")
             return false
         end
 
@@ -413,7 +368,7 @@ return function(section, data)
                 return r:InvokeServer(table.unpack(args))
             end)
 
-            print(string.format("[BrainrotPolice] ClassAction(%s) -> %s",
+            print(string.format("[NoctisHub] ClassAction(%s) -> %s",
                 table.concat(label, ", "),
                 ok and tostring(result) or ("error " .. tostring(result))))
 
@@ -435,159 +390,12 @@ return function(section, data)
     -- reports
     ----------------------------------------------------------------
 
-    local function statsText()
-        local amounts = dailyAmounts()
-
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== Needle In A Haystack (lobby) ===")
-        add("PlaceId: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId))
-        add("Gems: " .. tostring(attr("Gems")))
-        add("Class: " .. tostring(attr("ClassKey")) .. " | slots " .. tostring(attr("ClassSlots")))
-        add("Daily: " .. dailyStatus())
-        add("  amounts: " .. table.concat(amounts, ", "))
-        add("GroupReward: " .. tostring(attr("GroupRewardState")))
-        add("ActiveRun: " .. tostring(attr("ActiveRun")))
-        add("SfxVolume: " .. tostring(attr("SfxVolume")) .. " | MusicVolume: " .. tostring(attr("MusicVolume")))
-
-        local pbs = {}
-        local ranks = {}
-
-        for _, k in ipairs({ "Solo", "Duo", "Trio", "Squads", "EasySolo", "EasyDuo", "EasyTrio", "EasySquads" }) do
-            local pb = attr("PB_" .. k)
-            local rank = attr("Rank_" .. k)
-
-            if pb ~= nil and tonumber(pb) and tonumber(pb) >= 0 then
-                pbs[#pbs+1] = k .. "=" .. tostring(pb)
-            end
-            if rank ~= nil and tonumber(rank) and tonumber(rank) > 0 then
-                ranks[#ranks+1] = k .. "=" .. tostring(rank)
-            end
-        end
-
-        add("Personal bests: " .. (#pbs > 0 and table.concat(pbs, ", ") or "none"))
-        add("Ranks: " .. (#ranks > 0 and table.concat(ranks, ", ") or "none"))
-
-        return table.concat(L, "\n")
-    end
-
-    local function dumpRemotes()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        local f = remotesFolder()
-        add("=== Lobby.Remotes ===")
-        add("PlaceId: " .. tostring(game.PlaceId))
-
-        if not f then
-            add("Remotes folder missing")
-        else
-            for _, r in ipairs(f:GetChildren()) do
-                add(string.format("%s | %s | attrs: %s", r.ClassName, fullName(r), attrString((function()
-                    local ok, a = pcall(function() return r:GetAttributes() end)
-                    return ok and a or {}
-                end)())))
-            end
-        end
-
-        local l = lobby()
-        if l then
-            add("")
-            add("=== Lobby modules ===")
-            for _, m in ipairs(l:GetChildren()) do
-                add(m.ClassName .. " | " .. m.Name)
-            end
-        end
-
-        add("")
-        add("=== player attributes ===")
-        add(attrString(attrsOf()))
-
-        lastReport = table.concat(L, "\n")
-        publish("remote dump", lastReport, "BrainrotPolice/needle_remotes.txt")
-    end
-
-    local function dumpModules()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== lobby module data ===")
-
-        local function shallow(v, depth, seen)
-            depth = depth or 0
-            local t = typeof(v)
-
-            if t == "table" then
-                if seen[v] then return "<cycle>" end
-                if depth >= 2 then return "{...}" end
-
-                seen[v] = true
-                local parts = {}
-                local n = 0
-
-                for k, val in pairs(v) do
-                    n = n + 1
-                    if n > 14 then
-                        parts[#parts+1] = "..."
-                        break
-                    end
-                    parts[#parts+1] = tostring(k) .. "=" .. shallow(val, depth + 1, seen)
-                end
-
-                seen[v] = nil
-                return "{" .. table.concat(parts, ", ") .. "}"
-            end
-
-            if t == "Instance" then return "<" .. v.ClassName .. " " .. v.Name .. ">" end
-            if t == "string" and #v > 100 then return string.format("%q..", string.sub(v, 1, 100)) end
-
-            return tostring(v)
-        end
-
-        local l = lobby()
-        if l then
-            for _, m in ipairs(l:GetChildren()) do
-                if m:IsA("ModuleScript") then
-                    local ok, result = pcall(require, m)
-                    if ok then
-                        add(m.Name .. ": " .. shallow(result, 0, {}))
-                    else
-                        add(m.Name .. ": require failed -> " .. tostring(result))
-                    end
-                end
-            end
-        end
-
-        local classes = classesModule()
-        if classes then
-            local ok, result = pcall(require, classes)
-            add("")
-            add("Classes: " .. (ok and shallow(result, 0, {}) or ("require failed -> " .. tostring(result))))
-        end
-
-        lastReport = table.concat(L, "\n")
-        publish("module dump", lastReport)
-    end
-
     ----------------------------------------------------------------
     -- ui
     ----------------------------------------------------------------
 
     elements:Label("Needle In A Haystack (Lobby)", section)
     elements:Label("The haystack runs in the match place, this tab handles the lobby.", section)
-
-    elements:Button("Show Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print(text)
-    end)
-
-    elements:Button("Copy Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print("[BrainrotPolice] " .. (pcall(setclipboard, text) and "stats copied" or "could not copy"))
-    end)
 
     elements:Label("Daily", section)
 
@@ -600,7 +408,7 @@ return function(section, data)
         setdata.daily = v
         env.setconfig("daily", v)
 
-        print("[BrainrotPolice] auto daily " .. (v and "on" or "off") .. " | " .. dailyStatus())
+        print("[NoctisHub] auto daily " .. (v and "on" or "off") .. " | " .. dailyStatus())
     end)
 
     elements:Label("Group reward", section)
@@ -614,20 +422,20 @@ return function(section, data)
         setdata.group = v
         env.setconfig("group", v)
 
-        print("[BrainrotPolice] auto group reward " .. (v and "on (state " .. tostring(attr("GroupRewardState")) .. ")" or "off"))
+        print("[NoctisHub] auto group reward " .. (v and "on (state " .. tostring(attr("GroupRewardState")) .. ")" or "off"))
     end)
 
     elements:Label("Class", section)
 
     elements:Button("Show Class Info", section, function()
-        print("[BrainrotPolice] ClassKey: " .. tostring(attr("ClassKey")))
-        print("[BrainrotPolice] ClassSlots: " .. tostring(attr("ClassSlots")))
-        print("[BrainrotPolice] classes found: " .. table.concat(collectClassNames(), ", "))
+        print("[NoctisHub] ClassKey: " .. tostring(attr("ClassKey")))
+        print("[NoctisHub] ClassSlots: " .. tostring(attr("ClassSlots")))
+        print("[NoctisHub] classes found: " .. table.concat(collectClassNames(), ", "))
 
         local r = remote("ClassAction")
         if r then
             local ok, result = pcall(function() return r:InvokeServer() end)
-            print("[BrainrotPolice] ClassAction() -> " .. (ok and tostring(result) or ("error " .. tostring(result))))
+            print("[NoctisHub] ClassAction() -> " .. (ok and tostring(result) or ("error " .. tostring(result))))
         end
     end)
 
@@ -637,16 +445,16 @@ return function(section, data)
         elements:Dropdown("Class", section, classChoices, attr("ClassKey") or classChoices[1], function(v)
             setdata.class = v
             env.setconfig("class", v)
-            print("[BrainrotPolice] class selected in the menu: " .. tostring(v))
+            print("[NoctisHub] class selected in the menu: " .. tostring(v))
         end)
     end
 
     elements:Button("Apply Selected Class", section, function()
         local name = setdata.class or attr("ClassKey") or (classChoices[1] or "drifter")
-        print("[BrainrotPolice] trying to switch class to " .. tostring(name))
+        print("[NoctisHub] trying to switch class to " .. tostring(name))
         local ok = tryClassAction(name)
         task.wait(0.5)
-        print("[BrainrotPolice] ClassKey now: " .. tostring(attr("ClassKey")) .. (ok and "" or " (all shapes rejected)"))
+        print("[NoctisHub] ClassKey now: " .. tostring(attr("ClassKey")) .. (ok and "" or " (all shapes rejected)"))
     end)
 
     elements:Label("Events and settings", section)
@@ -654,27 +462,27 @@ return function(section, data)
     elements:Button("Check Event RSVP", section, function()
         local r = remote("EventRsvpCheck")
         if not r then
-            print("[BrainrotPolice] EventRsvpCheck missing")
+            print("[NoctisHub] EventRsvpCheck missing")
             return
         end
 
         local ok, result = pcall(function() return r:InvokeServer() end)
-        print("[BrainrotPolice] EventRsvpCheck -> " .. (ok and tostring(result) or ("error " .. tostring(result))))
+        print("[NoctisHub] EventRsvpCheck -> " .. (ok and tostring(result) or ("error " .. tostring(result))))
     end)
 
     elements:Button("RSVP To Event", section, function()
         local r = remote("EventRsvpDone")
         if not r then
-            print("[BrainrotPolice] EventRsvpDone missing")
+            print("[NoctisHub] EventRsvpDone missing")
             return
         end
 
         pcall(function() r:FireServer() end)
-        print("[BrainrotPolice] RSVP fired")
+        print("[NoctisHub] RSVP fired")
     end)
 
     elements:Button("Show Audio Settings", section, function()
-        print(string.format("[BrainrotPolice] SfxVolume %s | MusicVolume %s",
+        print(string.format("[NoctisHub] SfxVolume %s | MusicVolume %s",
             tostring(attr("SfxVolume")), tostring(attr("MusicVolume"))))
     end)
 
@@ -700,62 +508,4 @@ return function(section, data)
         callRemote("Rejoin", "FireServer", "")
     end)
 
-    elements:Label("Manual remote tool", section)
-
-    local remoteNames = {}
-    local rf = remotesFolder()
-    if rf then
-        for _, r in ipairs(rf:GetChildren()) do
-            if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") or r:IsA("UnreliableRemoteEvent") then
-                remoteNames[#remoteNames+1] = r.Name
-            end
-        end
-        table.sort(remoteNames)
-    end
-
-    local manualRemote = remoteNames[1] or "GemDailyClaim"
-    local manualMethod = "FireServer"
-
-    if #remoteNames > 0 then
-        elements:Dropdown("Remote", section, remoteNames, manualRemote, function(v)
-            manualRemote = v
-        end)
-    end
-
-    elements:Dropdown("Method", section, { "FireServer", "InvokeServer" }, manualMethod, function(v)
-        manualMethod = v
-    end)
-
-    elements:Textbox("Arguments (comma separated, JSON allowed)", section, setdata.args or "", function(v)
-        setdata.args = v
-        env.setconfig("args", v)
-    end)
-
-    elements:Button("Run Remote", section, function()
-        callRemote(manualRemote, manualMethod, setdata.args or "")
-    end)
-
-    elements:Button("Dump Remotes", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpRemotes)
-            if not ok then print("[BrainrotPolice] dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    elements:Button("Dump Lobby Module Data", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpModules)
-            if not ok then print("[BrainrotPolice] module dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    elements:Button("Copy Last Report", section, function()
-        if lastReport == "" then
-            print("[BrainrotPolice] nothing captured yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, lastReport)
-        print("[BrainrotPolice] " .. (ok and "report copied" or "could not copy"))
-    end)
 end

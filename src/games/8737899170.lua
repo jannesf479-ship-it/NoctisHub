@@ -3,7 +3,7 @@
 -- instead of moving the character around. Safer and far more reliable.
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -27,7 +27,7 @@ return function(section, data)
     setdata.rebirth = setdata.rebirth or false
     setdata.pets = setdata.pets or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local ORB_DELAY = 0.5
     local CLAIM_DELAY = 30
@@ -97,40 +97,6 @@ return function(section, data)
     -- diagnostics
     ----------------------------------------------------------------
 
-    elements:Button("Dump Remotes", section, function()
-        local folder = replicatedstorage:FindFirstChild("Network")
-
-        if not folder then
-            warn("[BrainrotPolice] ReplicatedStorage.Network not found")
-            return
-        end
-
-        local wanted = {
-            "AutoFarm_Enable", "AutoFarm_Disable", "AutoFarm_GetInitialPositions",
-            "AutoRaid_Enable", "AutoRaid_Disable",
-            "AutoHatch_Enable", "AutoHatch_Toggle", "AutoHatch_Disable",
-            "ChargedHatch_Toggle", "GoldenHatch_Toggle",
-            "Orbs: Collect", "Rebirth_Request", "Upgrades_Purchase",
-            "Ranks_ClaimReward", "EventGoals_Claim", "Mailbox: Claim All",
-            "InstanceChests_Claim", "Pets_EquipBest", "Eggs_RequestPurchase",
-        }
-
-        print("[BrainrotPolice] Network children: " .. #folder:GetChildren())
-
-        for _, name in ipairs(wanted) do
-            local r = net(name)
-            print("  " .. name .. " -> " .. (r and r.ClassName or "MISSING"))
-        end
-
-        local stats = plr:FindFirstChild("leaderstats")
-
-        if stats then
-            for _, s in ipairs(stats:GetChildren()) do
-                print("  stat " .. s.Name .. " = " .. tostring(s.Value))
-            end
-        end
-    end)
-
     ----------------------------------------------------------------
     -- auto farm
     ----------------------------------------------------------------
@@ -153,7 +119,7 @@ return function(section, data)
                 local ok = call("AutoFarm_Enable")
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.AutoFarm_Enable not found")
+                    warn("[NoctisHub] Network.AutoFarm_Enable not found")
                     warned = true
                 end
 
@@ -183,7 +149,7 @@ return function(section, data)
                 local ok = callAny({ "AutoHatch_Enable", "AutoHatch_Toggle" })
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.AutoHatch_Enable not found")
+                    warn("[NoctisHub] Network.AutoHatch_Enable not found")
                     warned = true
                 end
 
@@ -194,13 +160,13 @@ return function(section, data)
 
     elements:Button("Toggle Charged Hatch", section, function()
         if not call("ChargedHatch_Toggle") then
-            warn("[BrainrotPolice] Network.ChargedHatch_Toggle not found")
+            warn("[NoctisHub] Network.ChargedHatch_Toggle not found")
         end
     end)
 
     elements:Button("Toggle Golden Hatch", section, function()
         if not call("GoldenHatch_Toggle") then
-            warn("[BrainrotPolice] Network.GoldenHatch_Toggle not found")
+            warn("[NoctisHub] Network.GoldenHatch_Toggle not found")
         end
     end)
 
@@ -224,7 +190,7 @@ return function(section, data)
                 local ok = call("AutoRaid_Enable")
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.AutoRaid_Enable not found")
+                    warn("[NoctisHub] Network.AutoRaid_Enable not found")
                     warned = true
                 end
 
@@ -249,7 +215,7 @@ return function(section, data)
                 local ok = call("Orbs: Collect")
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.Orbs: Collect not found")
+                    warn("[NoctisHub] Network.Orbs: Collect not found")
                     warned = true
                 end
 
@@ -311,7 +277,7 @@ return function(section, data)
                 local ok = call("Pets_EquipBest")
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.Pets_EquipBest not found")
+                    warn("[NoctisHub] Network.Pets_EquipBest not found")
                     warned = true
                 end
 
@@ -336,7 +302,7 @@ return function(section, data)
                 local ok = call("Rebirth_Request")
 
                 if not ok and not warned then
-                    warn("[BrainrotPolice] Network.Rebirth_Request not found")
+                    warn("[NoctisHub] Network.Rebirth_Request not found")
                     warned = true
                 end
 
@@ -351,13 +317,13 @@ return function(section, data)
 
     elements:Button("Travel to Main World", section, function()
         if not call("Travel to Main World") then
-            warn("[BrainrotPolice] travel remote not found")
+            warn("[NoctisHub] travel remote not found")
         end
     end)
 
     elements:Button("Travel to Trading Plaza", section, function()
         if not call("Travel to Trading Plaza") then
-            warn("[BrainrotPolice] travel remote not found")
+            warn("[NoctisHub] travel remote not found")
         end
     end)
 

@@ -1,7 +1,7 @@
 -- Zoo steal game (PlaceId 123822115505881)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -19,7 +19,7 @@ return function(section, data)
     setdata.collect = setdata.collect or false
     setdata.rebirth = setdata.rebirth or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- workspace.Map.Bases["1"] .. Bases["11"]
     local BASE_FROM, BASE_TO = 1, 11
@@ -259,49 +259,6 @@ return function(section, data)
         return best, bestPrice
     end
 
-    elements:Button("Dump Bases", section, function()
-        print("[BrainrotPolice] cash: " .. tostring(myCash()))
-
-        local mine = myPlotModel()
-        print("[BrainrotPolice] my plot: "
-            .. (mine and mine:GetFullName() or "NOT FOUND"))
-
-        if mine then
-            local ranch = mine:FindFirstChild("RanchEntities")
-            print("[BrainrotPolice] RanchEntities: "
-                .. (ranch and (#ranch:GetChildren() .. " animals") or "missing"))
-        end
-
-        local plots = workspace:FindFirstChild("Plots")
-
-        if plots then
-            for i, p in ipairs(plots:GetChildren()) do
-                local attrs = {}
-                for k, val in pairs(p:GetAttributes()) do
-                    attrs[#attrs + 1] = k .. "=" .. tostring(val)
-                end
-
-                print("  Plot[" .. i .. "] " .. p.Name
-                    .. " | mine=" .. tostring(p == mine)
-                    .. " | " .. table.concat(attrs, ", "))
-            end
-        end
-
-        for n = BASE_FROM, BASE_TO do
-            local base = baseFolder(n)
-
-            if not base then
-                print("  Base " .. n .. ": missing")
-            else
-                local price = priceOf(n)
-                print("  Base " .. n
-                    .. " | owned=" .. tostring(isUnlocked(n))
-                    .. " | price=" .. tostring(price)
-                    .. " | button=" .. tostring(pivotOf(buyButton(n))))
-            end
-        end
-    end)
-
     -- starts off every session, it moves the character
     elements:Toggle("Auto Buy Zoos", section, false, function(v)
         env.ZOBuy = v
@@ -461,7 +418,7 @@ return function(section, data)
 
                     if not n then
                         if not warned then
-                            warn("[BrainrotPolice] no unlocked base with anything in it")
+                            warn("[NoctisHub] no unlocked base with anything in it")
                             warned = true
                         end
 
@@ -547,7 +504,7 @@ return function(section, data)
 
                     if #animals == 0 then
                         if not warned then
-                            warn("[BrainrotPolice] your plot or its RanchEntities was not found")
+                            warn("[NoctisHub] your plot or its RanchEntities was not found")
                             warned = true
                         end
 
@@ -600,7 +557,7 @@ return function(section, data)
                         end
                     end)
                 elseif not warned then
-                    warn("[BrainrotPolice] TypedRemote.Rebirth not found")
+                    warn("[NoctisHub] TypedRemote.Rebirth not found")
                     warned = true
                 end
 

@@ -1,7 +1,7 @@
 -- Squid Game X
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -12,7 +12,7 @@ return function(section, data)
     local setdata = data[tostring(game.PlaceId)] or {}
     setdata.kill = setdata.kill or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- 1 stud in front of the local player (-Z is forward) and 2 studs up
     local frontOffset = CFrame.new(0, 2, -1)

@@ -1,0 +1,587 @@
+--[[
+    NoctisHub :: app.lua
+    Assembles the actual window: Home, Player, Game, Games, Tools, Settings.
+
+    init.lua calls this with the shared Noctis table, so everything here can
+    reach the loader, the config file and the unload routine.
+]]
+
+return function(Noctis)
+    local env = getgenv()
+    local UI = Noctis.ui
+
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local Lighting = game:GetService("Lighting")
+    local GuiService = game:GetService("GuiService")
+    local TeleportService = game:GetService("TeleportService")
+
+    local LP = Players.LocalPlayer
+
+    local app = {}
+    Noctis.app = app
+
+    local win = UI.new({
+        title = "NoctisHub",
+        version = Noctis.version,
+        size = UDim2.new(0, 664, 0, 456),
+    })
+    Noctis.win = win
+
+    win:FooterButton("Unload NoctisHub", function()
+        Noctis.unload()
+    end, true)
+
+    local footerNote = Instance.new("TextLabel")
+    footerNote.BackgroundTransparency = 1
+    footerNote.Size = UDim2.new(1, 0, 0, 14)
+    footerNote.Position = UDim2.new(0, 0, 1, -46)
+    footerNote.Font = Enum.Font.Gotham
+    footerNote.TextSize = 10
+    footerNote.TextColor3 = UI.palette.mute
+    footerNote.TextXAlignment = Enum.TextXAlignment.Center
+    footerNote.Text = "v" .. tostring(Noctis.version) .. "  /  " .. tostring(game.PlaceId)
+    footerNote.ZIndex = 6
+    footerNote.Parent = win.footer
+
+    win.onClose = function()
+        Noctis.unload()
+    end
+
+    function app.notify(title, text, kind)
+        win:Notify(title, text, kind)
+    end
+
+    ------------------------------------------------------------------
+    -- character helpers
+    ------------------------------------------------------------------
+
+    local function char() return LP.Character end
+    local function hum()
+        local c = char()
+        return c and c:FindFirstChildOfClass("Humanoid")
+    end
+    local function root()
+        local c = char()
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+
+    ------------------------------------------------------------------
+    -- home
+    ------------------------------------------------------------------
+
+    local home = win:Tab("Home")
+    local hero = home:Section("Welcome")
+    hero:Headline("NoctisHub", "liquid blue build " .. tostring(Noctis.version))
+    hero:Label("Executor: " .. tostring(Noctis.executor))
+    hero:Label("Server place id: " .. tostring(game.PlaceId))
+    hero:Label("Game modules: " .. tostring(Noctis.gameCount or 0) .. " supported")
+
+    local actions = home:Section("Quick actions")
+    actions:Button("Copy place id", function()
+        pcall(setclipboard, tostring(game.PlaceId))
+        app.notify("Copied", "Place id " .. tostring(game.PlaceId), "success")
+    end)
+    actions:Button("Rejoin this server", function()
+        pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+        end)
+    end)
+    actions:Button("Copy job id", function()
+        pcall(setclipboard, tostring(game.JobId))
+        app.notify("Copied", "Job id copied to clipboard", "success")
+    end)
+    actions:Button("Open the game list", function()
+        app.openGames()
+    end)
+
+    local about = home:Section("About")
+    about:Label("NoctisHub is a closed hub: only the developer adds game modules.", { size = 11 })
+    about:Label("Every game module ships inside src/games and is listed in src/games.json.", { size = 11 })
+    about:Label("GUI, dumper and utilities are written in-house, no borrowed ui assets.", { size = 11 })
+    about:Label("Based on BrainrotPolice by esore/vaehz (Apache-2.0).", { size = 10, color = UI.palette.mute })
+
+    ------------------------------------------------------------------
+    -- player / universal features
+    ------------------------------------------------------------------
+
+    local player = win:Tab("Player")
+    local move = player:Section("Movement")
+
+    local flySpeed = 90
+    local flyPos, flyGyro, flyConn
+
+    local function stopFly()
+        if flyConn then
+            pcall(function() flyConn:Disconnect() end)
+            flyConn = nil
+        end
+        for _, part in ipairs({ flyPos, flyGyro }) do
+            if part then pcall(function() part:Destroy() end) end
+        end
+        flyPos, flyGyro = nil, nil
+        local h = hum()
+        if h then pcall(function() h.PlatformStand = false end) end
+    end
+
+    local function startFly()
+        local r = root()
+        if not r then return end
+        stopFly()
+
+        flyPos = Instance.new("BodyPosition")
+        flyPos.Name = "NoctisFlyPos"
+        flyPos.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        flyPos.P = 9e4
+        flyPos.D = 1000
+        flyPos.Position = r.Position
+        flyPos.Parent = r
+
+        flyGyro = Instance.new("BodyGyro")
+        flyGyro.Name = "NoctisFlyGyro"
+        flyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        flyGyro.P = 9e4
+        flyGyro.CFrame = r.CFrame
+        flyGyro.Parent = r
+
+        flyConn = RunService.RenderStepped:Connect(function(dt)
+            if not env.noctisFly then return end
+            local rr = root()
+            local cam = workspace.CurrentCamera
+            if not rr or not cam or not flyPos or not flyGyro then return end
+
+            if flyPos.Parent ~= rr then
+                startFly()
+                return
+            end
+
+            local dir = Vector3.new(0, 0, 0)
+            local look = cam.CFrame.LookVector
+            local right = cam.CFrame.RightVector
+
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + look end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - look end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + right end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - right end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0, 1, 0) end
+
+            if dir.Magnitude > 0 then
+                flyPos.Position = rr.Position + dir.Unit * flySpeed * dt * 10
+            else
+                flyPos.Position = rr.Position
+            end
+            flyGyro.CFrame = cam.CFrame
+        end)
+        Noctis.track(flyConn)
+    end
+
+    move:Toggle("Flight (WASD + Space / LeftCtrl)", false, function(on)
+        env.noctisFly = on
+        if on then
+            startFly()
+            Noctis.track(LP.CharacterAdded:Connect(function()
+                task.wait(0.4)
+                if env.noctisFly then startFly() end
+            end))
+        else
+            stopFly()
+        end
+    end)
+
+    move:Slider("Fly speed", 20, 300, flySpeed, function(v)
+        flySpeed = v
+        Noctis.setconfig("fly_speed", v)
+    end)
+
+    -- noclip
+    local noclipConn
+    move:Toggle("Noclip", false, function(on)
+        env.noctisNoclip = on
+        if on and not noclipConn then
+            noclipConn = RunService.Stepped:Connect(function()
+                if not env.noctisNoclip then return end
+                local c = char()
+                if not c then return end
+                for _, part in ipairs(c:GetDescendants()) do
+                    if part:IsA("BasePart") and part.CanCollide then
+                        part.CanCollide = false
+                    end
+                end
+            end)
+            Noctis.track(noclipConn)
+        elseif not on and noclipConn then
+            pcall(function() noclipConn:Disconnect() end)
+            noclipConn = nil
+        end
+    end)
+
+    -- infinite jump
+    local jumpConn
+    move:Toggle("Infinite jump", false, function(on)
+        env.noctisJump = on
+        if on and not jumpConn then
+            jumpConn = UserInputService.JumpRequest:Connect(function()
+                local h = hum()
+                if env.noctisJump and h then
+                    h:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end)
+            Noctis.track(jumpConn)
+        elseif not on and jumpConn then
+            pcall(function() jumpConn:Disconnect() end)
+            jumpConn = nil
+        end
+    end)
+
+    local function applyWalk(value)
+        local h = hum()
+        if h then h.WalkSpeed = value end
+    end
+
+    move:Slider("Walk speed", 8, 200, 16, function(v)
+        env.noctisWalk = v
+        applyWalk(v)
+        Noctis.setconfig("walk_speed", v)
+    end)
+
+    move:Slider("Jump power", 50, 300, 50, function(v)
+        local h = hum()
+        if h then
+            h.UseJumpPower = true
+            h.JumpPower = v
+        end
+        Noctis.setconfig("jump_power", v)
+    end)
+
+    move:Slider("Gravity", 20, 300, workspace.Gravity, function(v)
+        workspace.Gravity = v
+    end)
+
+    Noctis.track(LP.CharacterAdded:Connect(function()
+        task.wait(0.6)
+        if env.noctisWalk then applyWalk(env.noctisWalk) end
+    end))
+
+    -- utility
+    local util = player:Section("Utility")
+
+    util:Toggle("Anti AFK", false, function(on)
+        env.noctisAfk = on
+        if on then
+            local vuser = game:GetService("VirtualUser")
+            local conn = LP.Idled:Connect(function()
+                if not env.noctisAfk then return end
+                pcall(function()
+                    vuser:CaptureController()
+                    vuser:ClickButton2(Vector2.new(0, 0))
+                end)
+            end)
+            Noctis.track(conn)
+        end
+    end)
+
+    local lightDefaults
+    util:Toggle("Fullbright", false, function(on)
+        if on then
+            lightDefaults = lightDefaults or {
+                Brightness = Lighting.Brightness,
+                ClockTime = Lighting.ClockTime,
+                Ambient = Lighting.Ambient,
+                OutdoorAmbient = Lighting.OutdoorAmbient,
+                FogEnd = Lighting.FogEnd,
+            }
+            Lighting.Brightness = 3
+            Lighting.ClockTime = 14
+            Lighting.Ambient = Color3.fromRGB(150, 150, 150)
+            Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 150)
+            Lighting.FogEnd = 1e6
+        elseif lightDefaults then
+            Lighting.Brightness = lightDefaults.Brightness
+            Lighting.ClockTime = lightDefaults.ClockTime
+            Lighting.Ambient = lightDefaults.Ambient
+            Lighting.OutdoorAmbient = lightDefaults.OutdoorAmbient
+            Lighting.FogEnd = lightDefaults.FogEnd
+        end
+    end)
+
+    util:Toggle("Hide 3D world (fps boost)", false, function(on)
+        pcall(function() RunService:Set3dRenderingEnabled(not on) end)
+        Noctis.setconfig("hide_3d", on)
+    end)
+
+    util:Toggle("Rejoin when kicked", false, function(on)
+        env.noctisRejoin = on
+        Noctis.setconfig("rejoin_on_kick", on)
+        if on then
+            Noctis.track(GuiService.ErrorMessageChanged:Connect(function()
+                if env.noctisRejoin then
+                    pcall(function() TeleportService:Teleport(game.PlaceId, LP) end)
+                end
+            end))
+        end
+    end)
+
+    -- teleport
+    local tp = player:Section("Teleport")
+    tp:Button("Teleport to spawn", function()
+        local r = root()
+        local spawnLocation = workspace:FindFirstChildOfClass("SpawnLocation")
+        if r and spawnLocation then
+            r.CFrame = spawnLocation.CFrame + Vector3.new(0, 4, 0)
+        else
+            app.notify("No spawn", "Could not find a SpawnLocation", "error")
+        end
+    end)
+    local targetName = ""
+    tp:Textbox("Player name", "", "exact name", function(text)
+        targetName = text
+    end)
+    tp:Button("Teleport to player", function()
+        local wanted = string.lower(targetName or "")
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= LP and string.lower(other.Name) == wanted then
+                local theirChar = other.Character
+                local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+                local myRoot = root()
+                if theirRoot and myRoot then
+                    myRoot.CFrame = theirRoot.CFrame + Vector3.new(0, 3, 0)
+                    app.notify("Teleported", "Moved next to " .. other.Name, "success")
+                else
+                    app.notify("No character", other.Name .. " has no character loaded", "warn")
+                end
+                return
+            end
+        end
+        app.notify("Not found", "No player named '" .. tostring(targetName) .. "'", "error")
+    end)
+    tp:Button("Copy my position", function()
+        local r = root()
+        if r then
+            pcall(setclipboard, tostring(r.Position))
+            app.notify("Copied", "Position copied to clipboard", "success")
+        end
+    end)
+
+    ------------------------------------------------------------------
+    -- game tab
+    ------------------------------------------------------------------
+
+    local gameTab = win:Tab("Game")
+    app.gameTab = gameTab
+
+    local place = tostring(game.PlaceId)
+    local entry = Noctis.gamesById and Noctis.gamesById[place]
+    local gameHeader = gameTab:Section(entry and entry.name or "This place")
+
+    if entry then
+        gameHeader:Label("Module loaded from src/games/" .. place .. ".lua", { size = 11 })
+        task.defer(function()
+            local ok, err = Noctis.loadGameModule(gameHeader, place)
+            if not ok then
+                gameHeader:Label("Module failed: " .. tostring(err), { size = 11, color = UI.palette.bad })
+            end
+        end)
+    else
+        gameHeader:Label("No module for this place yet.", { size = 12, color = UI.palette.dim })
+        gameHeader:Label("Player, Tools and Settings work everywhere. Only game features are place specific.", { size = 11 })
+        gameHeader:Button("See every supported game", function() app.openGames() end)
+    end
+
+    ------------------------------------------------------------------
+    -- games list
+    ------------------------------------------------------------------
+
+    local gamesTab = win:Tab("Games")
+    local searchSec = gamesTab:Section("Search")
+    local listSec = gamesTab:Section("Supported games")
+    local listBody = listSec
+
+    local searchValue = ""
+
+    local function renderGames()
+        -- only the result rows are rebuilt, the search field lives in its own card
+        for _, row in ipairs(listBody.widgets) do
+            if row and row.Destroy then pcall(function() row:Destroy() end) end
+        end
+        listBody.widgets = {}
+
+        local shown = 0
+        for _, g in ipairs(Noctis.manifest or {}) do
+            local okFilter = searchValue == ""
+                or string.find(string.lower(tostring(g.name)), searchValue, 1, true)
+                or string.find(tostring(g.id), searchValue, 1, true)
+            if okFilter then
+                shown = shown + 1
+                local row = listBody:Button(tostring(g.name) .. "   [" .. tostring(g.id) .. "]", function()
+                    if tostring(g.id) == place then
+                        app.notify("Already here", "You are in this game", "info")
+                        return
+                    end
+                    local launched = pcall(function()
+                        game:GetService("ExperienceService"):LaunchExperience({ placeId = tonumber(g.id) })
+                    end)
+                    if not launched then
+                        pcall(function() TeleportService:Teleport(tonumber(g.id), LP) end)
+                    end
+                end, { small = true })
+                row.LayoutOrder = shown
+            end
+        end
+
+        if shown == 0 then
+            listBody:Label("Nothing matches that search.", { size = 11 })
+        end
+    end
+
+    searchSec:Textbox("Search", "", "game name or place id", function(text)
+        searchValue = string.lower(text or "")
+        renderGames()
+    end)
+
+    function app.openGames()
+        win:Select(gamesTab)
+    end
+
+    function app.addGame(parent, name, state, cb)
+        if parent and parent.Button then
+            return parent:Button(tostring(name), cb)
+        end
+    end
+
+    function app.searchbar(parent, onChange)
+        if parent and parent.Textbox then
+            return parent:Textbox("Search", "", "filter", onChange)
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- tools (dumper)
+    ------------------------------------------------------------------
+
+    local toolsTab = win:Tab("Tools")
+    local dumpSec = toolsTab:Section("Dumper")
+    dumpSec:Label("Builds a compact report of remotes, prompts, tools and your own stats.", { size = 11 })
+    dumpSec:Label("The full text goes to NoctisHub/dumps and to your clipboard.", { size = 11 })
+
+    local detail = Noctis.getconfig("dump_detail") or "Standard"
+    local withServices = Noctis.getconfig("dump_services") or false
+
+    local detailHandle = dumpSec:Dropdown("Detail", { "Compact", "Standard", "Full" }, detail, function(v)
+        detail = v
+        Noctis.setconfig("dump_detail", v)
+    end)
+
+    dumpSec:Toggle("Include service tree", withServices, function(v)
+        withServices = v
+        Noctis.setconfig("dump_services", v)
+    end)
+
+    dumpSec:Button("Dump this game", function()
+        local dumper = Noctis.loadDumper()
+        if not dumper then
+            app.notify("Dumper missing", "Could not load dumper.lua", "error")
+            return
+        end
+
+        local ok, text, info = pcall(dumper.run, {
+            detail = detail,
+            services = withServices,
+        })
+
+        if not ok then
+            app.notify("Dump failed", tostring(text), "error")
+            return
+        end
+
+        local path = "NoctisHub/dumps/" .. place .. ".txt"
+        pcall(function()
+            if not isfolder("NoctisHub/dumps") then makefolder("NoctisHub/dumps") end
+            writefile(path, text)
+        end)
+        pcall(setclipboard, text)
+
+        print(string.format(
+            "[NoctisHub] dump: %d lines | %d remotes | %d prompts | %d tools",
+            info.lines, info.remotes, info.prompts, info.tools
+        ))
+        print("[NoctisHub] saved to " .. path .. " and copied to clipboard")
+        app.notify("Dump ready", string.format("%d lines, %d remotes", info.lines, info.remotes), "success")
+    end)
+
+    dumpSec:Button("Copy path under mouse", function()
+        local mouse = UserInputService:GetMouseLocation()
+        local ray = workspace.CurrentCamera:ViewportPointToRay(mouse.X, mouse.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { LP.Character }
+
+        local result = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+        if result and result.Instance then
+            pcall(setclipboard, result.Instance:GetFullName())
+            app.notify("Copied", result.Instance:GetFullName(), "success")
+        else
+            app.notify("Nothing there", "No part under the cursor", "warn")
+        end
+    end)
+
+    ------------------------------------------------------------------
+    -- settings
+    ------------------------------------------------------------------
+
+    local settings = win:Tab("Settings")
+
+    local uiSec = settings:Section("Interface")
+    uiSec:Keybind("Menu key", Enum.KeyCode.RightShift, function(key)
+        if key then
+            win:SetToggleKey(key)
+            Noctis.setconfig("menu_key", key.Name)
+            app.notify("Keybind set", "Press " .. key.Name .. " to hide/show NoctisHub", "info")
+        end
+    end)
+    uiSec:Button("Minimize to the pill", function()
+        win:Minimize()
+    end)
+
+    local sessionSec = settings:Section("Session")
+    sessionSec:Toggle("Stay loaded after teleporting", Noctis.getconfig("persist") or false, function(on)
+        Noctis.setPersist(on)
+        Noctis.setconfig("persist", on)
+        app.notify(on and "Persistent" or "Not persistent",
+            on and "NoctisHub will re-run itself after a teleport" or "Teleport re-run disabled", "info")
+    end)
+
+    sessionSec:Toggle("Block auto-execute when unloading", true, function(on)
+        Noctis.setconfig("block_autoexec", on)
+    end)
+
+    sessionSec:Button("Reset saved settings", function()
+        Noctis.resetConfig()
+        app.notify("Reset", "Settings cleared, rejoin to start fresh", "success")
+    end)
+
+    sessionSec:Button("Unload NoctisHub", function()
+        Noctis.unload()
+    end, { danger = true })
+
+    local aboutSec = settings:Section("Build")
+    aboutSec:Label("NoctisHub " .. tostring(Noctis.version), { size = 11 })
+    aboutSec:Label("Loader: " .. tostring(Noctis.src), { size = 10, color = UI.palette.mute })
+    aboutSec:Label("UI and dumper: in-house, no third party assets.", { size = 10, color = UI.palette.mute })
+
+    ------------------------------------------------------------------
+    -- first paint
+    ------------------------------------------------------------------
+
+    renderGames()
+
+    if entry then
+        app.notify("NoctisHub", "Loaded " .. tostring(entry.name), "success")
+    else
+        app.notify("NoctisHub", "No module for this place, tools still work", "warn")
+        app.openGames()
+    end
+
+    return app
+end

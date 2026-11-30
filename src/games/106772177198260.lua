@@ -1,7 +1,7 @@
 -- Reel for brainrots
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
 
     local repStorage = game:GetService("ReplicatedStorage")
     local plr = game:GetService("Players").LocalPlayer
@@ -13,7 +13,7 @@ return function(section, data)
     local setdata = data[tostring(game.PlaceId)] or {}
     setdata.farming = setdata.farming or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     elements:Toggle("Farming", section, setdata.farming, function(isOn)
         getgenv().setconfig("farming", isOn)

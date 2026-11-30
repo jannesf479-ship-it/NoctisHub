@@ -1,7 +1,7 @@
 -- +1 Jetpack for Brainrots
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
     local plr = game:GetService("Players").LocalPlayer
 
@@ -10,7 +10,7 @@ return function(section, data)
     local setdata = data[tostring(game.PlaceId)] or {}
     setdata.farmrots = setdata.farmrots or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local endPos = Vector3.new(-93, 59, -9943)
     local scndEndPos = Vector3.new(-104, 59, -7863)

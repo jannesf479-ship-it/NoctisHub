@@ -1,7 +1,7 @@
 -- Blox Fruits
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -19,7 +19,7 @@ return function(section, data)
     setdata.range = setdata.range or 5000
     setdata.slot = setdata.slot or 1
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local flySpeed = tonumber(setdata.flyspeed) or 120
     local hoverHeight = tonumber(setdata.height) or 1
@@ -53,11 +53,6 @@ return function(section, data)
         local modules = replicatedstorage:FindFirstChild("Modules")
         local net = modules and modules:FindFirstChild("Net")
         return net and net:FindFirstChild(name) or nil
-    end
-
-    local function commF()
-        local remotes = replicatedstorage:FindFirstChild("Remotes")
-        return remotes and remotes:FindFirstChild("CommF_") or nil
     end
 
     ----------------------------------------------------------------
@@ -180,8 +175,8 @@ return function(section, data)
             end
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(noclipConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(noclipConn)
         end
     end
 
@@ -347,23 +342,23 @@ return function(section, data)
         if tool then
             local ok, err = pcall(function() tool:Activate() end)
             if verbose then
-                print("[BrainrotPolice] Activate " .. tool.Name .. " -> " .. tostring(ok or err))
+                print("[NoctisHub] Activate " .. tool.Name .. " -> " .. tostring(ok or err))
             end
         elseif verbose then
-            warn("[BrainrotPolice] no tool equipped")
+            warn("[NoctisHub] no tool equipped")
         end
 
         local ra = attackRemote()
 
         if not ra then
             if verbose then
-                warn("[BrainrotPolice] RE/RegisterAttack NOT FOUND")
+                warn("[NoctisHub] RE/RegisterAttack NOT FOUND")
             end
             return false
         end
 
         if verbose then
-            print("[BrainrotPolice] firing " .. ra:GetFullName())
+            print("[NoctisHub] firing " .. ra:GetFullName())
         end
 
         local ok, err = pcall(function()
@@ -372,9 +367,9 @@ return function(section, data)
 
         if verbose then
             if ok then
-                print("[BrainrotPolice] FireServer(" .. ATTACK_ARG .. ") sent")
+                print("[NoctisHub] FireServer(" .. ATTACK_ARG .. ") sent")
             else
-                warn("[BrainrotPolice] FireServer failed: " .. tostring(err))
+                warn("[NoctisHub] FireServer failed: " .. tostring(err))
             end
         end
 
@@ -423,7 +418,7 @@ return function(section, data)
 
     elements:Button("Count Enemies", section, function()
         local folder = workspace:FindFirstChild("Enemies")
-        print("[BrainrotPolice] workspace.Enemies: " .. tostring(folder ~= nil))
+        print("[NoctisHub] workspace.Enemies: " .. tostring(folder ~= nil))
 
         if not folder then return end
 
@@ -439,104 +434,7 @@ return function(section, data)
             end
         end
 
-        print("[BrainrotPolice] " .. n .. " models, " .. valid .. " alive and targetable")
-    end)
-
-    elements:Button("Test Attack Once", section, function()
-        local char = getChar()
-        local backpack = plr:FindFirstChildOfClass("Backpack")
-
-        print("---- BrainrotPolice attack test ----")
-        print("character: " .. (char and char.Name or "NONE"))
-
-        if backpack then
-            local tools = backpackTools()
-            if #tools == 0 then
-                print("  backpack has no tools")
-            end
-            for i, t in ipairs(tools) do
-                local mark = (i == weaponSlot) and "  <-- selected slot" or ""
-                print("  slot " .. i .. ": " .. t.Name .. mark)
-            end
-        else
-            print("  no backpack")
-        end
-
-        equipWeapon()
-        task.wait(0.4)
-
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        print("equipped now: " .. (tool and tool.Name or "NONE"))
-
-        -- list what the Net folder actually contains, the remote name has a
-        -- slash in it and is easy to miss
-        local modules = replicatedstorage:FindFirstChild("Modules")
-        local net = modules and modules:FindFirstChild("Net")
-        print("Modules.Net: " .. (net and "found" or "MISSING"))
-
-        if net then
-            local n = 0
-            for _, child in pairs(net:GetChildren()) do
-                if string.find(child.Name, "Attack", 1, true)
-                    or string.find(child.Name, "Hit", 1, true) then
-                    n = n + 1
-                    print("  combat remote: " .. child.ClassName .. " | " .. child.Name)
-                end
-            end
-            if n == 0 then
-                print("  no Attack/Hit remotes under Net")
-            end
-        end
-
-        -- verbose swing, reports every step
-        attack(true)
-        print("------------------------------------")
-    end)
-
-    -- Dumps ClientComponents.WeaponToolClient so the real swing path can be
-    -- read off instead of guessed.
-    elements:Button("Dump WeaponToolClient", section, function()
-        local cc = replicatedstorage:FindFirstChild("ClientComponents")
-        local wtc = cc and cc:FindFirstChild("WeaponToolClient")
-
-        if not wtc then
-            warn("[BrainrotPolice] ClientComponents.WeaponToolClient not found")
-            return
-        end
-
-        local out = {}
-        local function add(line)
-            out[#out + 1] = line
-            print(line)
-        end
-
-        add("PlaceId: " .. tostring(game.PlaceId))
-        add("== " .. wtc:GetFullName() .. " (" .. wtc.ClassName .. ")")
-
-        for _, d in pairs(wtc:GetDescendants()) do
-            add("  " .. d.ClassName .. " | " .. d.Name)
-        end
-
-        -- the source is what actually tells us how the swing is sent
-        local ok, src = pcall(function()
-            return decompile and decompile(wtc) or nil
-        end)
-
-        if ok and src then
-            add("== source ==")
-            add(src)
-        else
-            add("== source not available, executor cannot decompile ==")
-        end
-
-        local text = table.concat(out, "\n")
-
-        pcall(function()
-            writefile("BrainrotPolice/weapontool_" .. tostring(game.PlaceId) .. ".txt", text)
-        end)
-
-        local copied = pcall(function() setclipboard(text) end)
-        print("[BrainrotPolice] dump copied=" .. tostring(copied))
+        print("[NoctisHub] " .. n .. " models, " .. valid .. " alive and targetable")
     end)
 
     -- starts off every session, this one moves the character
@@ -567,7 +465,7 @@ return function(section, data)
 
                     if not mob then
                         if not announced then
-                            warn("[BrainrotPolice] no enemies in range, press Count Enemies")
+                            warn("[NoctisHub] no enemies in range, press Count Enemies")
                             announced = true
                         end
 
@@ -610,7 +508,7 @@ return function(section, data)
                             end)
 
                             if not ok then
-                                warn("[BrainrotPolice] farm error: " .. tostring(err))
+                                warn("[NoctisHub] farm error: " .. tostring(err))
                                 task.wait(0.2)
                             end
 
@@ -713,25 +611,9 @@ return function(section, data)
         end)
 
         if not ok then
-            warn("[BrainrotPolice] attack capture not supported by this executor")
+            warn("[NoctisHub] attack capture not supported by this executor")
             env.BFSpy = false
         end
     end)
 
-    elements:Button("Copy Attack Log", section, function()
-        if #spyLog == 0 then
-            warn("[BrainrotPolice] log empty, enable Capture Attack Calls and hit a mob")
-            return
-        end
-
-        local text = "PlaceId: " .. tostring(game.PlaceId) .. "\n\n"
-            .. table.concat(spyLog, "\n")
-
-        pcall(function()
-            writefile("BrainrotPolice/attack_" .. tostring(game.PlaceId) .. ".txt", text)
-        end)
-
-        local copied = pcall(function() setclipboard(text) end)
-        print("[BrainrotPolice] " .. #spyLog .. " calls logged, copied=" .. tostring(copied))
-    end)
 end

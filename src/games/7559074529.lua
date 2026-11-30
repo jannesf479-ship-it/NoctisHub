@@ -1,7 +1,7 @@
 -- Squid Game X (game lobby)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -27,7 +27,7 @@ return function(section, data)
     setdata.kill = setdata.kill or false
     setdata.showglass = setdata.showglass or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local function getRoot(character)
         if not character then return nil end
@@ -65,8 +65,8 @@ return function(section, data)
             teleportToFinish()
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(acConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(acConn)
         end
     end)
 
@@ -93,8 +93,8 @@ return function(section, data)
             revive()
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(arConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(arConn)
         end
     end
 
@@ -115,8 +115,8 @@ return function(section, data)
 
         charConn = plr.CharacterAdded:Connect(hookDeath)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(charConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(charConn)
         end
     end)
 
@@ -237,52 +237,6 @@ return function(section, data)
         end
 
         clearGlassHighlights()
-    end)
-
-    -- prints the structure of one glass panel so the detection above can be
-    -- pointed at the right property. Run it during a Glass Bridge round.
-    elements:Button("Dump Glass Info", section, function()
-        local glasses = getGlassFolder()
-        if not glasses then
-            warn("[BrainrotPolice] no workspace.Map.Glass.Glasses right now")
-            return
-        end
-
-        local count = 0
-        for _, part in pairs(glasses:GetDescendants()) do
-            if part:IsA("BasePart") then
-                count = count + 1
-                if count <= 4 then
-                    print("---- glass panel", count, part:GetFullName())
-                    print("   ClassName:", part.ClassName, "Name:", part.Name)
-                    print("   CanCollide:", part.CanCollide, "Transparency:", part.Transparency)
-                    print("   Material:", part.Material, "Color:", part.Color)
-
-                    local attrs = part:GetAttributes()
-                    if next(attrs) == nil then
-                        print("   attributes: none")
-                    else
-                        for k, val in pairs(attrs) do
-                            print("   attribute:", k, "=", val)
-                        end
-                    end
-
-                    for _, ch in pairs(part:GetChildren()) do
-                        print("   child:", ch.ClassName, ch.Name)
-                    end
-
-                    local parent = part.Parent
-                    if parent and parent ~= glasses then
-                        print("   parent:", parent.ClassName, parent.Name)
-                        for k, val in pairs(parent:GetAttributes()) do
-                            print("   parent attribute:", k, "=", val)
-                        end
-                    end
-                end
-            end
-        end
-
-        print("[BrainrotPolice] total glass parts:", count)
     end)
 
     elements:Toggle("Kill", section, setdata.kill, function(v)

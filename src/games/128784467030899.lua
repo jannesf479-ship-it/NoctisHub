@@ -1,7 +1,7 @@
 -- Merge a Nuke!
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -16,7 +16,7 @@ return function(section, data)
     setdata.merge = setdata.merge or false
     setdata.basename = setdata.basename or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- resolved lazily, never block the UI on a missing remote
     local function nukeRemote(name)
@@ -192,51 +192,6 @@ return function(section, data)
         return out
     end
 
-    -- prints what the script can actually see, so we can tell whether the
-    -- base, the folder or the teleport is the thing that is broken
-    elements:Button("Debug Nukes", section, function()
-        local bases = workspace:FindFirstChild("Bases")
-        print("[BrainrotPolice] workspace.Bases exists:", bases ~= nil)
-
-        if bases then
-            local names = {}
-            for _, b in pairs(bases:GetChildren()) do
-                names[#names + 1] = b.Name
-            end
-            print("[BrainrotPolice] bases:", table.concat(names, ", "))
-        end
-
-        local base = getMyBase()
-        print("[BrainrotPolice] detected base:", base and base:GetFullName() or "NONE")
-
-        if base then
-            local kids = {}
-            for _, c in pairs(base:GetChildren()) do
-                kids[#kids + 1] = c.ClassName .. ":" .. c.Name
-            end
-            print("[BrainrotPolice] base children:", table.concat(kids, ", "))
-        end
-
-        local rockets = getRockets()
-        print("[BrainrotPolice] rockets found:", #rockets)
-
-        for i, r in ipairs(rockets) do
-            if i > 3 then break end
-            local pp = r.PrimaryPart
-            local anyPart = pp or r:FindFirstChildWhichIsA("BasePart", true)
-            print(("  rocket %d: %s | parent=%s | primary=%s | anchored=%s"):format(
-                i,
-                r:GetFullName(),
-                tostring(r.Parent and r.Parent.Name),
-                tostring(pp and pp.Name),
-                tostring(anyPart and anyPart.Anchored)
-            ))
-        end
-
-        local root = getRoot()
-        print("[BrainrotPolice] your root:", root and tostring(root.Position) or "NO CHARACTER")
-    end)
-
     elements:Toggle("Auto Merge", section, setdata.merge, function(v)
         env.MNMerge = v
         env.setconfig("merge", v)
@@ -252,9 +207,9 @@ return function(section, data)
                     local rockets = getRockets()
 
                     if not announced then
-                        print("[BrainrotPolice] Auto Merge: " .. #rockets .. " nukes pulled")
+                        print("[NoctisHub] Auto Merge: " .. #rockets .. " nukes pulled")
                         if #rockets == 0 then
-                            warn("[BrainrotPolice] no nukes found, press Debug Nukes")
+                            warn("[NoctisHub] no nukes found, press Debug Nukes")
                         end
                         announced = true
                     end

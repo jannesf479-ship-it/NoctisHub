@@ -38,9 +38,9 @@
 -- one by one and keeps the one the server answers on (StrawPulled).
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
-    local registry = env.BrainrotPolice
+    local registry = env.NoctisHub
 
     local players = game:GetService("Players")
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -61,11 +61,11 @@ return function(section, data)
     setdata.shape = setdata.shape or ""
     setdata.node = setdata.node or "carry"
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
     local pullDelay = math.clamp(tonumber(setdata.delay) or 0.55, 0.25, 5)
 
-    local LOG_FILE = "BrainrotPolice/needle_traffic.txt"
+    local LOG_FILE = "NoctisHub/needle_traffic.txt"
 
     ----------------------------------------------------------------
     -- helpers
@@ -124,14 +124,14 @@ return function(section, data)
 
         local lines = 1
         for _ in string.gmatch(text, "\n") do lines = lines + 1 end
-        print(string.format("[BrainrotPolice] %s: %d lines, copied%s", name, lines,
+        print(string.format("[NoctisHub] %s: %d lines, copied%s", name, lines,
             filename and (", saved to " .. filename) or ""))
 
         local shown = 0
         for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
             shown = shown + 1
             if shown > 120 then
-                print("[BrainrotPolice] ... output truncated, full report is already copied")
+                print("[NoctisHub] ... output truncated, full report is already copied")
                 break
             end
             print(line)
@@ -163,47 +163,6 @@ return function(section, data)
         end)
 
         return ok
-    end
-
-    local function invoke(name, ...)
-        local r = remote(name)
-        if not r or not r:IsA("RemoteFunction") then return nil end
-
-        local args = table.pack(...)
-        local ok, result = pcall(function()
-            return r:InvokeServer(table.unpack(args, 1, args.n))
-        end)
-
-        return ok and result or nil
-    end
-
-    -- parses "1, hello, true, {\"a\":1}" into real arguments
-    local function parseArgs(text)
-        text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if text == "" then return {} end
-
-        local out = {}
-
-        for piece in string.gmatch(text .. ",", "([^,]*),") do
-            local v = piece:gsub("^%s+", ""):gsub("%s+$", "")
-
-            if v == "true" then
-                out[#out+1] = true
-            elseif v == "false" then
-                out[#out+1] = false
-            elseif tonumber(v) then
-                out[#out+1] = tonumber(v)
-            elseif (v:sub(1, 1) == "{" and v:sub(-1) == "}") or (v:sub(1, 1) == "[" and v:sub(-1) == "]") then
-                local ok, decoded = pcall(function() return httpservice:JSONDecode(v) end)
-                if ok then out[#out+1] = decoded else out[#out+1] = v end
-            elseif v:sub(1, 1) == "\"" and v:sub(-1) == "\"" then
-                out[#out+1] = v:sub(2, -2)
-            else
-                out[#out+1] = v
-            end
-        end
-
-        return out
     end
 
     ----------------------------------------------------------------
@@ -296,7 +255,7 @@ return function(section, data)
         end
 
         local line = string.format("%s %s %s", os.date("%H:%M:%S"), tag, table.concat(parts, " | "))
-        print("[BrainrotPolice] " .. line)
+        print("[NoctisHub] " .. line)
 
         logBuf[#logBuf+1] = line
         if #logBuf > LOG_MAX then table.remove(logBuf, 1) end
@@ -304,53 +263,11 @@ return function(section, data)
 
     local hookInstalled = false
 
-    local function installHook()
-        if hookInstalled then return true end
-        if not hookmetamethod or not getnamecallmethod then
-            print("[BrainrotPolice] no hookmetamethod, cannot log outgoing traffic")
-            return false
-        end
-
-        local wrap = newcclosure or function(f) return f end
-        local names = {}
-
-        local f = remotes()
-        if f then
-            for _, r in ipairs(f:GetChildren()) do names[r] = r.Name end
-        end
-
-        local ok = pcall(function()
-            local original
-            original = hookmetamethod(game, "__namecall", wrap(function(self, ...)
-                local method = getnamecallmethod()
-
-                if env.NIHLog and names[self] and (method == "FireServer" or method == "InvokeServer") then
-                    pcall(pushLog, "OUT " .. names[self], ...)
-                end
-
-                return original(self, ...)
-            end))
-        end)
-
-        hookInstalled = ok
-        if not ok then print("[BrainrotPolice] could not hook __namecall") end
-        return ok
-    end
-
     ----------------------------------------------------------------
     -- hay helpers
     ----------------------------------------------------------------
 
     local HAY_ROOTS = { "Dome", "SpecialHay", "DisturbedTiles", "StrawGroupMeshes" }
-
-    local function hayRoots()
-        local out = {}
-        for _, n in ipairs(HAY_ROOTS) do
-            local r = workspace:FindFirstChild(n)
-            if r then out[#out+1] = r end
-        end
-        return out
-    end
 
     local function isHay(inst)
         if not inst then return false end
@@ -511,14 +428,14 @@ return function(section, data)
                 state.lastShape = shape.name
                 setdata.shape = shape.name
                 env.setconfig("shape", shape.name)
-                print("[BrainrotPolice] pull shape learned: " .. shape.name)
+                print("[NoctisHub] pull shape learned: " .. shape.name)
                 return shape
             end
 
             if not ok then state.errors = state.errors + 1 end
         end
 
-        print("[BrainrotPolice] none of the shapes produced StrawPulled")
+        print("[NoctisHub] none of the shapes produced StrawPulled")
         return nil
     end
 
@@ -553,7 +470,7 @@ return function(section, data)
     task.spawn(function()
         local lastPull = 0
 
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHPull then
                 local now = os.clock()
 
@@ -645,10 +562,10 @@ return function(section, data)
     task.spawn(function()
         local wasOn = false
 
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHSpecial then
                 local ok, err = pcall(refreshSpecial)
-                if not ok then print("[BrainrotPolice] special highlight error: " .. tostring(err)) end
+                if not ok then print("[NoctisHub] special highlight error: " .. tostring(err)) end
                 wasOn = true
                 task.wait(3)
             else
@@ -729,20 +646,20 @@ return function(section, data)
             end)
 
             if ok then
-                print("[BrainrotPolice] GemGrab fired with " .. tostring(args[1]))
+                print("[NoctisHub] GemGrab fired with " .. tostring(args[1]))
                 task.wait(0.4)
                 return true
             end
         end
 
-        print("[BrainrotPolice] GemGrab failed")
+        print("[NoctisHub] GemGrab failed")
         return false
     end
 
     task.spawn(function()
         local wasOn = false
 
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHGems then
                 for _, g in ipairs(gemList()) do
                     local p = posOf(g)
@@ -797,12 +714,12 @@ return function(section, data)
         end
 
         fire("DropAllRequest")
-        print(string.format("[BrainrotPolice] DropAllRequest fired | carrying %s/%s straw balance %s",
+        print(string.format("[NoctisHub] DropAllRequest fired | carrying %s/%s straw balance %s",
             tostring(attr("Carrying")), tostring(attr("CarryCap")), tostring(attr("StrawBalance"))))
     end
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.NIHDrop then
                 local carrying = tonumber(attr("Carrying")) or 0
                 local cap = tonumber(attr("CarryCap")) or 8
@@ -833,156 +750,6 @@ return function(section, data)
         return nil
     end
 
-    local function disturbed()
-        local folder = workspace:FindFirstChild("DisturbedTiles")
-        if not folder then return {} end
-
-        local out = {}
-        for _, c in ipairs(folder:GetChildren()) do
-            if c:IsA("Folder") then out[#out+1] = c end
-        end
-        return out
-    end
-
-    local function statsText()
-        local sheet = statSheet()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== Needle In A Haystack (haystack) ===")
-        add("PlaceId: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId))
-        add(string.format("straw balance %s | carrying %s/%s | cash/straw %s | special mult %s",
-            tostring(attr("StrawBalance")), tostring(attr("Carrying")), tostring(attr("CarryCap")),
-            tostring(attr("CashPerStraw")), tostring(attr("SpecialHayMult"))))
-        add(string.format("pull range %s | pull cooldown %s | grab size %s | gem gain %s | gems %s",
-            tostring(attr("PullRange")), tostring(attr("PullCooldown")),
-            tostring(attr("GrabSize")), tostring(attr("GemGain")), tostring(attr("Gems"))))
-        add(string.format("needle index %s | has needle %s | straws moved %s | hover depth %s",
-            tostring(attr("NeedleIndex")), tostring(attr("HasNeedle")),
-            tostring(attr("StrawsMoved")), tostring(attr("HoverDepth"))))
-        add(string.format("class %s | slots %s | hand kinds %s",
-            tostring(attr("ClassKey")), tostring(attr("ClassSlots")), tostring(attr("HandKinds"))))
-        add(string.format("level grab %s | carry %s | pull speed %s | range %s | drone %s | tunneler %s",
-            tostring(attr("GrabRank")), tostring(attr("CarryRank")),
-            tostring(attr("PullSpeedLevel")), tostring(attr("PullRangeLevel")),
-            tostring(attr("DroneCount")), tostring(attr("TunnelerCount"))))
-
-        if sheet and sheet.stats then
-            local parts = {}
-            for k, v in pairs(sheet.stats) do
-                parts[#parts+1] = tostring(k) .. "=" .. tostring(v)
-            end
-            table.sort(parts)
-            add("stats: " .. table.concat(parts, ", "))
-        end
-
-        if sheet and sheet.nodes then
-            add("upgrade nodes:")
-            local names = {}
-            for k in pairs(sheet.nodes) do names[#names+1] = k end
-            table.sort(names)
-
-            for _, k in ipairs(names) do
-                local node = sheet.nodes[k]
-                add(string.format("  %s | level %s/%s | price %s | rank %s%s",
-                    k, tostring(node.rank), tostring(node.max), tostring(node.price),
-                    tostring(node.rank), node.squad and " | squad" or ""))
-            end
-        end
-
-        add("special hay parts: " .. #specialParts())
-        add("gems: " .. #gemList())
-        add("disturbed tile folders: " .. #disturbed())
-
-        return table.concat(L, "\n")
-    end
-
-    local function dumpRemotes()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== HaystackRemotes ===")
-        local f = remotes()
-        if f then
-            for _, r in ipairs(f:GetChildren()) do
-                add(r.ClassName .. " | " .. fullName(r))
-            end
-        end
-
-        add("")
-        add("=== special hay (" .. #specialParts() .. ") ===")
-        for _, s in ipairs(specialList()) do add(s) end
-
-        add("")
-        add("=== gems ===")
-        for _, g in ipairs(gemList()) do
-            add(string.format("%s | %s", fullName(g), tostring(posOf(g))))
-        end
-
-        add("")
-        add("=== disturbed tiles ===")
-        for _, d in ipairs(disturbed()) do
-            add(d.Name .. " | " .. #d:GetChildren() .. " children")
-        end
-
-        lastReport = table.concat(L, "\n")
-        publish("remote dump", lastReport, "BrainrotPolice/needle_haystack.txt")
-    end
-
-    local function dumpModules()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== haystack module data ===")
-
-        local function shallow(v, depth, seen)
-            depth = depth or 0
-            local t = typeof(v)
-
-            if t == "table" then
-                if seen[v] then return "<cycle>" end
-                if depth >= 2 then return "{...}" end
-
-                seen[v] = true
-                local parts = {}
-                local n = 0
-
-                for k, val in pairs(v) do
-                    n = n + 1
-                    if n > 14 then
-                        parts[#parts+1] = "..."
-                        break
-                    end
-                    parts[#parts+1] = tostring(k) .. "=" .. shallow(val, depth + 1, seen)
-                end
-
-                seen[v] = nil
-                return "{" .. table.concat(parts, ", ") .. "}"
-            end
-
-            if t == "Instance" then return "<" .. v.ClassName .. " " .. v.Name .. ">" end
-            if t == "string" and #v > 100 then return string.format("%q..", string.sub(v, 1, 100)) end
-
-            return tostring(v)
-        end
-
-        for _, name in ipairs({
-            "HaystackConfig", "HayKinds", "StrawGroups", "StrawGroupTree",
-            "DugTiles", "HaystackStats", "StatSheet", "HaystackSlots", "HaystackSlots1"
-        }) do
-            local m = replicatedstorage:FindFirstChild(name)
-            if m and m:IsA("ModuleScript") then
-                local ok, result = pcall(require, m)
-                add(name .. ": " .. (ok and shallow(result, 0, {}) or ("require failed -> " .. tostring(result))))
-            else
-                add(name .. ": missing")
-            end
-        end
-
-        lastReport = table.concat(L, "\n")
-        publish("module dump", lastReport)
-    end
-
     ----------------------------------------------------------------
     -- upgrade
     ----------------------------------------------------------------
@@ -1001,19 +768,19 @@ return function(section, data)
         local sheet = statSheet()
         local node = sheet and sheet.nodes and sheet.nodes[nodeName]
         if node then
-            print(string.format("[BrainrotPolice] %s: level %s/%s, price %s, gems %s, straw balance %s",
+            print(string.format("[NoctisHub] %s: level %s/%s, price %s, gems %s, straw balance %s",
                 nodeName, tostring(node.rank), tostring(node.max), tostring(node.price),
                 tostring(attr("Gems")), tostring(attr("StrawBalance"))))
         end
 
         local ok = fire("UpgradeRequest", nodeName)
-        print("[BrainrotPolice] UpgradeRequest(" .. nodeName .. ") " .. (ok and "fired" or "failed"))
+        print("[NoctisHub] UpgradeRequest(" .. nodeName .. ") " .. (ok and "fired" or "failed"))
 
         task.wait(0.6)
         local after = statSheet()
         local afterNode = after and after.nodes and after.nodes[nodeName]
         if afterNode then
-            print(string.format("[BrainrotPolice] %s now level %s/%s", nodeName,
+            print(string.format("[NoctisHub] %s now level %s/%s", nodeName,
                 tostring(afterNode.rank), tostring(afterNode.max)))
         end
     end
@@ -1025,18 +792,6 @@ return function(section, data)
     elements:Label("Needle In A Haystack (Haystack)", section)
     elements:Label("Special hay, gems, auto pull, deposit and upgrades.", section)
 
-    elements:Button("Show Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print(text)
-    end)
-
-    elements:Button("Copy Stats", section, function()
-        local text = statsText()
-        lastReport = text
-        print("[BrainrotPolice] " .. (pcall(setclipboard, text) and "stats copied" or "could not copy"))
-    end)
-
     ----------------------------------------------------------------
     elements:Label("Special hay", section)
 
@@ -1046,7 +801,7 @@ return function(section, data)
         env.setconfig("special", v)
 
         if not v then clearSpecial() end
-        print("[BrainrotPolice] special hay " .. (v and "highlighted (" .. #specialParts() .. " parts)" or "off"))
+        print("[NoctisHub] special hay " .. (v and "highlighted (" .. #specialParts() .. " parts)" or "off"))
     end)
 
     elements:Button("List Special Hay", section, function()
@@ -1059,7 +814,7 @@ return function(section, data)
     elements:Button("Copy Special Hay List", section, function()
         local text = table.concat(specialList(), "\n")
         local ok = pcall(setclipboard, text)
-        print("[BrainrotPolice] " .. (ok and ("copied " .. #specialList() .. " special hay parts") or "could not copy"))
+        print("[NoctisHub] " .. (ok and ("copied " .. #specialList() .. " special hay parts") or "could not copy"))
     end)
 
     elements:Button("Teleport To Nearest Special Hay", section, function()
@@ -1067,7 +822,7 @@ return function(section, data)
         local parts = specialParts()
 
         if not root or #parts == 0 then
-            print("[BrainrotPolice] no special hay found")
+            print("[NoctisHub] no special hay found")
             return
         end
 
@@ -1078,7 +833,7 @@ return function(section, data)
         end
 
         tpTo(best.Position)
-        print(string.format("[BrainrotPolice] teleported to %s (%.0f studs) at %.0f, %.0f, %.0f",
+        print(string.format("[NoctisHub] teleported to %s (%.0f studs) at %.0f, %.0f, %.0f",
             best.Name, bestDist, best.Position.X, best.Position.Y, best.Position.Z))
     end)
 
@@ -1091,24 +846,24 @@ return function(section, data)
         env.setconfig("gems", v)
 
         if not v then clearGems() end
-        print("[BrainrotPolice] gem highlight " .. (v and ("on (" .. #gemList() .. " gems)") or "off"))
+        print("[NoctisHub] gem highlight " .. (v and ("on (" .. #gemList() .. " gems)") or "off"))
     end)
 
     elements:Button("Teleport To Nearest Gem", section, function()
         local gem, dist = nearestGem()
         if not gem then
-            print("[BrainrotPolice] no gems in workspace.Gems")
+            print("[NoctisHub] no gems in workspace.Gems")
             return
         end
 
         tpTo(posOf(gem))
-        print(string.format("[BrainrotPolice] teleported to %s (%.0f studs)", gem.Name, dist))
+        print(string.format("[NoctisHub] teleported to %s (%.0f studs)", gem.Name, dist))
     end)
 
     elements:Button("Grab Nearest Gem", section, function()
         local gem, dist = nearestGem()
         if not gem then
-            print("[BrainrotPolice] no gems found")
+            print("[NoctisHub] no gems found")
             return
         end
 
@@ -1120,7 +875,7 @@ return function(section, data)
         task.wait(0.6)
 
         local after = tonumber(attr("Gems")) or 0
-        print(string.format("[BrainrotPolice] tried %s (%.0f studs) | gems %d -> %d (%+d)",
+        print(string.format("[NoctisHub] tried %s (%.0f studs) | gems %d -> %d (%+d)",
             gem.Name, dist, before, after, after - before))
     end)
 
@@ -1132,7 +887,7 @@ return function(section, data)
         setdata.pull = v
         env.setconfig("pull", v)
 
-        print("[BrainrotPolice] auto pull " .. (v and "on" or "off")
+        print("[NoctisHub] auto pull " .. (v and "on" or "off")
             .. (v and (" | shape: " .. tostring(state.lastShape or "learning")) or ""))
     end)
 
@@ -1148,17 +903,17 @@ return function(section, data)
     elements:Button("Learn Pull Shape (uses mouse)", section, function()
         local hit = mouseRay()
         if not hit then
-            print("[BrainrotPolice] mouse is not over hay")
+            print("[NoctisHub] mouse is not over hay")
             return
         end
 
-        print("[BrainrotPolice] learning on " .. fullName(hit.Instance))
+        print("[NoctisHub] learning on " .. fullName(hit.Instance))
         local shape = tryShapesOnce(hit)
 
         if shape then
-            print("[BrainrotPolice] saved shape: " .. shape.name)
+            print("[NoctisHub] saved shape: " .. shape.name)
         else
-            print("[BrainrotPolice] no shape worked, check the traffic log")
+            print("[NoctisHub] no shape worked, check the traffic log")
         end
     end)
 
@@ -1174,45 +929,15 @@ return function(section, data)
     elements:Button("Pull Once (mouse)", section, function()
         local hit = mouseRay()
         if not hit then
-            print("[BrainrotPolice] mouse is not over hay")
+            print("[NoctisHub] mouse is not over hay")
             return
         end
 
         local shape = state.lastShape and shapeByName(state.lastShape) or SHAPES[1]
         if shape then
             fireShape(shape, hit)
-            print("[BrainrotPolice] PullRequest with shape " .. shape.name .. " on " .. hit.Instance.Name)
+            print("[NoctisHub] PullRequest with shape " .. shape.name .. " on " .. hit.Instance.Name)
         end
-    end)
-
-    elements:Button("Pull Stats", section, function()
-        print(string.format("[BrainrotPolice] pulled %d | attempts %d | errors %d | shape %s | cooldown %s",
-            state.pulled, state.attempts, state.errors, tostring(state.lastShape or "none"),
-            tostring(attr("PullCooldown"))))
-        print(string.format("[BrainrotPolice] carrying %s/%s | straw balance %s | straws moved %s",
-            tostring(attr("Carrying")), tostring(attr("CarryCap")),
-            tostring(attr("StrawBalance")), tostring(attr("StrawsMoved"))))
-    end)
-
-    elements:Button("Select Straw Under Mouse", section, function()
-        local hit = mouseRay()
-        if not hit then
-            print("[BrainrotPolice] mouse is not over hay")
-            return
-        end
-
-        local marker = workspace:FindFirstChild("StrawHighlight")
-        if marker and marker:IsA("BasePart") then
-            marker.Position = hit.Position
-            marker.Transparency = 0.5
-
-            local box = marker:FindFirstChildOfClass("SelectionBox")
-            if box then box.Adornee = marker end
-        end
-
-        print(string.format("[BrainrotPolice] %s | %s | %.1f, %.1f, %.1f",
-            fullName(hit.Instance), hit.Instance.ClassName,
-            hit.Position.X, hit.Position.Y, hit.Position.Z))
     end)
 
     ----------------------------------------------------------------
@@ -1226,16 +951,16 @@ return function(section, data)
         env.NIHDrop = v
         setdata.drop = v
         env.setconfig("drop", v)
-        print("[BrainrotPolice] auto deposit " .. (v and "on" or "off"))
+        print("[NoctisHub] auto deposit " .. (v and "on" or "off"))
     end)
 
     elements:Button("Teleport To Vent", section, function()
         local p = ventPoint()
         if p then
             tpTo(p)
-            print("[BrainrotPolice] teleported to the vent")
+            print("[NoctisHub] teleported to the vent")
         else
-            print("[BrainrotPolice] vent not found")
+            print("[NoctisHub] vent not found")
         end
     end)
 
@@ -1257,13 +982,13 @@ return function(section, data)
 
     elements:Button("Open Upgrade Menu", section, function()
         local ok = fire("OpenUpgrades")
-        print("[BrainrotPolice] OpenUpgrades " .. (ok and "fired" or "failed"))
+        print("[NoctisHub] OpenUpgrades " .. (ok and "fired" or "failed"))
     end)
 
     elements:Button("Show Upgrade Nodes", section, function()
         local sheet = statSheet()
         if not sheet or not sheet.nodes then
-            print("[BrainrotPolice] no StatSheet on the player")
+            print("[NoctisHub] no StatSheet on the player")
             return
         end
 
@@ -1284,7 +1009,7 @@ return function(section, data)
         local preview = replicatedstorage:FindFirstChild("DomeCleared")
         local needle = preview and preview:FindFirstChild("NeedlePreview")
 
-        print(string.format("[BrainrotPolice] needle index %s | has needle %s | preview %s",
+        print(string.format("[NoctisHub] needle index %s | has needle %s | preview %s",
             tostring(attr("NeedleIndex")), tostring(attr("HasNeedle")),
             needle and (fullName(needle) .. " @ " .. tostring(posOf(needle))) or "none"))
     end)
@@ -1303,17 +1028,17 @@ return function(section, data)
                 h.FillTransparency = 0.2
                 h.Parent = d
 
-                print("[BrainrotPolice] needle part: " .. fullName(d) .. " @ " .. tostring(d.Position))
+                print("[NoctisHub] needle part: " .. fullName(d) .. " @ " .. tostring(d.Position))
                 found = found + 1
             end
         end
 
-        print("[BrainrotPolice] " .. found .. " needle parts highlighted")
+        print("[NoctisHub] " .. found .. " needle parts highlighted")
     end)
 
     elements:Button("Grab Needle", section, function()
         local ok = fire("NeedleGrab")
-        print("[BrainrotPolice] NeedleGrab " .. (ok and "fired" or "failed")
+        print("[NoctisHub] NeedleGrab " .. (ok and "fired" or "failed")
             .. " | has needle " .. tostring(attr("HasNeedle")))
     end)
 
@@ -1323,7 +1048,7 @@ return function(section, data)
         local prompt = socket and socket:FindFirstChildOfClass("ProximityPrompt")
 
         if not prompt then
-            print("[BrainrotPolice] Pedestal_Socket prompt not found")
+            print("[NoctisHub] Pedestal_Socket prompt not found")
             return
         end
 
@@ -1339,7 +1064,7 @@ return function(section, data)
         end)
 
         if fireproximityprompt then pcall(fireproximityprompt, prompt) end
-        print("[BrainrotPolice] pedestal prompt fired")
+        print("[NoctisHub] pedestal prompt fired")
     end)
 
     elements:Button("Group Reward Prompt", section, function()
@@ -1348,7 +1073,7 @@ return function(section, data)
         local prompt = slab and slab:FindFirstChildOfClass("ProximityPrompt")
 
         if not prompt then
-            print("[BrainrotPolice] GroupRewardPrompt not found")
+            print("[NoctisHub] GroupRewardPrompt not found")
             return
         end
 
@@ -1364,118 +1089,7 @@ return function(section, data)
         end)
 
         if fireproximityprompt then pcall(fireproximityprompt, prompt) end
-        print("[BrainrotPolice] group reward prompt fired | state " .. tostring(attr("GroupRewardState")))
-    end)
-
-    ----------------------------------------------------------------
-    elements:Label("Diagnostics", section)
-
-    local logOn = false
-
-    elements:Toggle("Log Remote Traffic", section, false, function(v)
-        env.NIHLog = v
-
-        if v then
-            logOn = true
-            installHook()
-            print("[BrainrotPolice] logging on, pull one straw by hand / grab one gem / buy one upgrade")
-        elseif logOn then
-            logOn = false
-            if writefile and #logBuf > 0 then pcall(writefile, LOG_FILE, table.concat(logBuf, "\n")) end
-            print("[BrainrotPolice] logging off, saved to " .. LOG_FILE)
-        end
-    end)
-
-    elements:Button("Copy Traffic Log", section, function()
-        if #logBuf == 0 then
-            print("[BrainrotPolice] traffic log is empty")
-            return
-        end
-
-        local ok = pcall(setclipboard, table.concat(logBuf, "\n"))
-        print("[BrainrotPolice] " .. (ok and ("copied " .. #logBuf .. " lines") or "could not copy"))
-    end)
-
-    elements:Button("Clear Traffic Log", section, function()
-        logBuf = {}
-        print("[BrainrotPolice] traffic log cleared")
-    end)
-
-    elements:Button("Show Last Update Payloads", section, function()
-        if #lastUpdates == 0 then
-            print("[BrainrotPolice] no server events seen yet")
-            return
-        end
-
-        for i = math.max(1, #lastUpdates - 29), #lastUpdates do
-            print(string.format("  %d: %s", i, lastUpdates[i]))
-        end
-    end)
-
-    elements:Button("Copy Last Update Payloads", section, function()
-        if #lastUpdates == 0 then
-            print("[BrainrotPolice] no server events seen yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, table.concat(lastUpdates, "\n"))
-        print("[BrainrotPolice] " .. (ok and "payloads copied" or "could not copy"))
-    end)
-
-    elements:Button("Dump Remotes", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpRemotes)
-            if not ok then print("[BrainrotPolice] dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    elements:Button("Dump Module Data", section, function()
-        task.spawn(function()
-            local ok, err = pcall(dumpModules)
-            if not ok then print("[BrainrotPolice] module dump failed: " .. tostring(err)) end
-        end)
-    end)
-
-    elements:Button("Copy Last Report", section, function()
-        if lastReport == "" then
-            print("[BrainrotPolice] nothing captured yet")
-            return
-        end
-
-        local ok = pcall(setclipboard, lastReport)
-        print("[BrainrotPolice] " .. (ok and "report copied" or "could not copy"))
-    end)
-
-    elements:Label("Manual remote tool", section)
-
-    local remoteNames = {}
-    local rf = remotes()
-    if rf then
-        for _, r in ipairs(rf:GetChildren()) do
-            if r:IsA("RemoteEvent") or r:IsA("UnreliableRemoteEvent") then
-                remoteNames[#remoteNames+1] = r.Name
-            end
-        end
-        table.sort(remoteNames)
-    end
-
-    local manualRemote = remoteNames[1] or "ClientReady"
-
-    if #remoteNames > 0 then
-        elements:Dropdown("Remote", section, remoteNames, manualRemote, function(v)
-            manualRemote = v
-        end)
-    end
-
-    elements:Textbox("Arguments (comma separated, JSON allowed)", section, setdata.args or "", function(v)
-        setdata.args = v
-        env.setconfig("args", v)
-    end)
-
-    elements:Button("Fire Remote", section, function()
-        local args = parseArgs(setdata.args or "")
-        local ok = fire(manualRemote, table.unpack(args))
-        print("[BrainrotPolice] " .. manualRemote .. " " .. (ok and "fired" or "failed"))
+        print("[NoctisHub] group reward prompt fired | state " .. tostring(attr("GroupRewardState")))
     end)
 
     connectEvents()

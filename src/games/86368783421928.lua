@@ -1,7 +1,7 @@
 -- Fall For Brainrots!
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -24,7 +24,7 @@ return function(section, data)
     setdata.slots = setdata.slots or false
     setdata.rebirth = setdata.rebirth or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- fixed settings, no textboxes
     local SPAWNER = "Celestial"
@@ -88,7 +88,7 @@ return function(section, data)
 
                 if not folder then
                     if not warned then
-                        warn("[BrainrotPolice] workspace.DropperParts.Guards not found")
+                        warn("[NoctisHub] workspace.DropperParts.Guards not found")
                         warned = true
                     end
                 else
@@ -263,7 +263,7 @@ return function(section, data)
                         task.wait(FARM_DELAY)
                     else
                         if not warned then
-                            warn("[BrainrotPolice] Plot_" .. plr.Name .. " not found")
+                            warn("[NoctisHub] Plot_" .. plr.Name .. " not found")
                             warned = true
                         end
                         task.wait(1)
@@ -366,7 +366,7 @@ return function(section, data)
                     -- the server ignores it when there is not enough money
                     pcall(function() ev:FireServer(SPEED_AMOUNT) end)
                 elseif not warned then
-                    warn("[BrainrotPolice] BrainrotStorage.Events.PurchaseSpeed not found")
+                    warn("[NoctisHub] BrainrotStorage.Events.PurchaseSpeed not found")
                     warned = true
                 end
 
@@ -392,7 +392,7 @@ return function(section, data)
 
                 if not ev then
                     if not warned then
-                        warn("[BrainrotPolice] BrainrotStorage.Events.RequestSlotUpgrade not found")
+                        warn("[NoctisHub] BrainrotStorage.Events.RequestSlotUpgrade not found")
                         warned = true
                     end
 
@@ -439,7 +439,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] BrainrotStorage.Events.RequestRebirth not found")
+                    warn("[NoctisHub] BrainrotStorage.Events.RequestRebirth not found")
                     warned = true
                 end
 

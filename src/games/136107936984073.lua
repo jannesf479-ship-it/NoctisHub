@@ -1,7 +1,7 @@
 -- +1 Muscle to Push Boulder
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -23,7 +23,7 @@ return function(section, data)
     setdata.rebirth = setdata.rebirth or false
     setdata.dumbbell = setdata.dumbbell or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local trainDelay = tonumber(setdata.traindelay) or 0.1
     -- fixed, no longer user configurable
@@ -82,7 +82,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] RE/ClientTrain not found")
+                    warn("[NoctisHub] RE/ClientTrain not found")
                     warned = true
                 end
 
@@ -136,7 +136,7 @@ return function(section, data)
     elements:Dropdown("World", section, WORLD_OPTIONS, worldChoice, function(v)
         worldChoice = v
         env.setconfig("world", v)
-        print("[BrainrotPolice] world set to " .. v .. " (" .. WORLD_FOLDER[v] .. ")")
+        print("[NoctisHub] world set to " .. v .. " (" .. WORLD_FOLDER[v] .. ")")
     end)
 
     elements:Textbox("Area (1 - 10)", section, tostring(areaNumber), function(v)
@@ -167,8 +167,8 @@ return function(section, data)
             end
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(noclipConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(noclipConn)
         end
     end
 
@@ -292,7 +292,7 @@ return function(section, data)
 
                 if not part then
                     if not warned then
-                        warn("[BrainrotPolice] " .. tostring(err))
+                        warn("[NoctisHub] " .. tostring(err))
                         warned = true
                     end
                     stopFlight()
@@ -461,7 +461,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] RE/Rebirth not found")
+                    warn("[NoctisHub] RE/Rebirth not found")
                     warned = true
                 end
 
@@ -491,7 +491,7 @@ return function(section, data)
 
                 if not ev then
                     if not warned then
-                        warn("[BrainrotPolice] RE/BuyDumbbell not found")
+                        warn("[NoctisHub] RE/BuyDumbbell not found")
                         warned = true
                     end
                     task.wait(1)

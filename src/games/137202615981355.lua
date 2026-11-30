@@ -1,7 +1,7 @@
 -- +1 Height Per Jump
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -17,7 +17,7 @@ return function(section, data)
     setdata.jumpdelay = setdata.jumpdelay or 0.05
     setdata.ceiling = setdata.ceiling or 3.5
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local jumpDelay = tonumber(setdata.jumpdelay) or 0.05
     local ceilingHeight = tonumber(setdata.ceiling) or 3.5
@@ -130,11 +130,11 @@ return function(section, data)
             end
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(ceilingWatch)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(ceilingWatch)
         end
 
-        print(("[BrainrotPolice] ceiling locked at %.1f, %.1f, %.1f")
+        print(("[NoctisHub] ceiling locked at %.1f, %.1f, %.1f")
             :format(px, py + ceilingHeight, pz))
 
         return true
@@ -165,7 +165,7 @@ return function(section, data)
         end
 
         if not buildCeiling() then
-            warn("[BrainrotPolice] no character yet, toggle again once you have spawned")
+            warn("[NoctisHub] no character yet, toggle again once you have spawned")
             env.JHJump = false
             return
         end

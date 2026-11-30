@@ -1,12 +1,6 @@
 {
-    "Developer": [
-        "esore aka vaehz"
-    ],
-    "UI": [
-        "esore aka vaehz"
-    ],
-    "Contributors": [
-        "__ven0x__",
-        "wirlypirly12"
-    ]
+  "hub": "NoctisHub",
+  "developer": "jannesf479",
+  "ui": "in-house (src/ui.lua), no third party assets",
+  "upstream": "BrainrotPolice by esore/vaehz, Apache-2.0, see NOTICE"
 }

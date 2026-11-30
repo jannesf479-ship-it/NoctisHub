@@ -1,7 +1,7 @@
 -- Watch Your Money Go Up!
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -17,7 +17,7 @@ return function(section, data)
     setdata.prestige = setdata.prestige or false
     setdata.playtime = setdata.playtime or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- lazily resolved, a missing remote can never block the UI
     local function remote(name)

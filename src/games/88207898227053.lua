@@ -1,7 +1,7 @@
 -- Brainrot steal game (PlaceId 88207898227053)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -24,7 +24,7 @@ return function(section, data)
     setdata.upgrade = setdata.upgrade or false
     setdata.collect = setdata.collect or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local FARM_DELAY = 0.2
 
@@ -368,7 +368,7 @@ return function(section, data)
                             if base then
                                 holdAt(base + Vector3.new(0, 3, 0), 0.4)
                             elseif not warned then
-                                warn("[BrainrotPolice] your base was not found in workspace.Bases")
+                                warn("[NoctisHub] your base was not found in workspace.Bases")
                                 warned = true
                             end
                         end
@@ -397,7 +397,7 @@ return function(section, data)
                     -- the server ignores it when there is not enough cash
                     pcall(function() ev:FireServer(stat, UPGRADE_AMOUNT) end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.BuyUpgradeEvent not found")
+                    warn("[NoctisHub] Remotes.BuyUpgradeEvent not found")
                     warned = true
                 end
 
@@ -441,7 +441,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.RebirthEvent not found")
+                    warn("[NoctisHub] Remotes.RebirthEvent not found")
                     warned = true
                 end
 
@@ -468,7 +468,7 @@ return function(section, data)
 
                 if not ev then
                     if not warned then
-                        warn("[BrainrotPolice] Remotes.UpgradeBrainrotEvent not found")
+                        warn("[NoctisHub] Remotes.UpgradeBrainrotEvent not found")
                         warned = true
                     end
 
@@ -509,7 +509,7 @@ return function(section, data)
 
                     if #spots == 0 then
                         if not warned then
-                            warn("[BrainrotPolice] no Collect parts found in your base")
+                            warn("[NoctisHub] no Collect parts found in your base")
                             warned = true
                         end
 
