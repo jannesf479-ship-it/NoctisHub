@@ -109,7 +109,6 @@ src/
   games.json     the roster: one entry per supported place
   games/
     <placeId>.lua  one module per supported place
-notes/           per-game protocol research (mapping notes, not shipped code)
 tools/           maintenance scripts (game cleanup, syntax checks)
 ```
 
@@ -238,11 +237,11 @@ blocks and dead helpers, and refuses to write a file that no longer compiles.
 
 ## License and credits
 
-Apache-2.0 — see `LICENSE`.
-
-NoctisHub is derived from **BrainrotPolice** by esore/vaehz (Apache-2.0). The
-upstream notice is preserved in `NOTICE`; the GUI, dumper, loader and the
-per-game cleanup in this repository are new work.
+NoctisHub is derived from **BrainrotPolice** by esore/vaehz, published under the
+Apache License 2.0 at
+`github.com/idkgorapeme/Roblox`. The GUI, dumper, loader and the per-game cleanup
+in this repository are new work; the upstream project's licence terms still apply
+to the parts that came from it.
 
 This is automation software for Roblox experiences. Using it may violate the
 terms of the games it targets and can get your account banned. Use it on an
