@@ -18,7 +18,7 @@
 --
 -- There is no training remote in the part of the list we have, and the game
 -- hands the player no tool, so training is a click/hold the player makes with
--- the mouse. That is what "Auto throw" replays: the executor's mouse press,
+-- the mouse. That is what "Auto train" replays: the executor's mouse press,
 -- a short hold, then release.
 --
 -- Server-to-client events (Throw_MeterStarted, Throw_Revealed,
@@ -50,14 +50,21 @@ return function(section, data)
         end
     end
 
+    local autoTrain = setdata.autoTrain and true or false
     local autoThrow = setdata.autoThrow and true or false
     local autoSkin = setdata.autoSkin and true or false
     local autoBonus = setdata.autoBonus and true or false
+    local autoBuy = setdata.autoBuy and true or false
 
     local holdTime = math.clamp(tonumber(setdata.holdTime) or 0.8, 0.05, 5)
     local throwPause = math.clamp(tonumber(setdata.throwPause) or 0.6, 0.05, 10)
     local maxSkinId = math.clamp(math.floor(tonumber(setdata.maxSkinId) or 40), 1, 500)
     local bonusDelay = math.clamp(tonumber(setdata.bonusDelay) or 45, 10, 600)
+    local throwLimit = math.clamp(math.floor(tonumber(setdata.throwLimit) or 20), 0, 100000)
+    local buyDelay = math.clamp(tonumber(setdata.buyDelay) or 2, 0.5, 30)
+
+    local buyKeywords = type(setdata.buyKeywords) == "string" and setdata.buyKeywords or "buy,upgrade,purchase,unlock"
+    local buyRemote = type(setdata.buyRemote) == "string" and setdata.buyRemote or ""
 
     ----------------------------------------------------------------
     -- remotes
@@ -142,16 +149,29 @@ return function(section, data)
         return string.format("%.1f", n)
     end
 
+    local throwCount = 0
+    local limitNotified = false
+
+    local function limitReached()
+        return throwLimit > 0 and throwCount >= throwLimit
+    end
+
+    local function counterText()
+        if throwLimit == 0 then return tostring(throwCount) end
+        return string.format("%d/%d", throwCount, throwLimit)
+    end
+
     local function statusText()
         local mult = tonumber(stat("CashMultiplier")) or 1
 
         return string.format(
-            "Money %s | %s/s | Best %s | Throw power %s | Cash x%.2f | Plot %s | Skin %s",
+            "Money %s | %s/s | Best %s | Throw power %s | Cash x%.2f | Throws %s | Plot %s | Skin %s",
             fmt(stat("Money")),
             fmt(stat("IncomeRate")),
             fmt(stat("BestIncome")),
             fmt(stat("Throw Power")),
             mult,
+            counterText(),
             tostring(stat("PlotIndex") or "-"),
             tostring(stat("BaseSkin") or "-")
         )
@@ -186,13 +206,20 @@ return function(section, data)
         pcall(mouse1press)
         task.wait(holdTime)
         pcall(mouse1release)
+        throwCount = throwCount + 1
         return true
     end
 
     task.spawn(function()
         while env.NoctisHub == registry do
-            if autoThrow then
-                if hubOpen() then
+            if autoTrain or autoThrow then
+                if limitReached() then
+                    if not limitNotified then
+                        limitNotified = true
+                        print(string.format("[NoctisHub] throw limit reached (%d) - reset the counter to keep going", throwLimit))
+                    end
+                    task.wait(0.5)
+                elseif hubOpen() then
                     if not warnedHubOpen then
                         warnedHubOpen = true
                         print("[NoctisHub] auto throw waits while the hub is open - minimise it to let the clicks through")
@@ -295,7 +322,7 @@ return function(section, data)
         local waited = 0
 
         while env.NoctisHub == registry do
-            if autoSkin then
+            if autoSkin or autoTrain then
                 local owned = tostring(stat("BaseSkinsOwned") or "")
                 waited = waited + 2
 
@@ -320,10 +347,141 @@ return function(section, data)
 
     task.spawn(function()
         while env.NoctisHub == registry do
-            if autoBonus then
+            if autoBonus or autoTrain then
                 fire("Training_Bonus")
                 task.wait(bonusDelay)
             else
+                task.wait(1)
+            end
+        end
+    end)
+
+    ----------------------------------------------------------------
+    -- auto buy
+    --
+    -- The dump has no buy remote we can name with confidence, so the default
+    -- route is the game's own shop GUI: find the buttons the player would
+    -- click, move the real mouse onto the bottom-most one (shop list usually
+    -- climbs in price) and click it. If you know the remote, type its name in
+    -- the box and it is fired instead - still throttled, still no arguments.
+    ----------------------------------------------------------------
+
+    local warnedBuy = false
+    local warnedMove = false
+
+    local function buyKeywordList()
+        local out = {}
+        for token in string.gmatch(buyKeywords, "[^,;%s]+") do
+            out[#out + 1] = string.lower(token)
+        end
+        if #out == 0 then out[1] = "buy" end
+        return out
+    end
+
+    local function looksBuyable(text)
+        text = string.lower(text)
+        for _, key in ipairs(buyKeywordList()) do
+            if string.find(text, key, 1, true) then return true end
+        end
+        return false
+    end
+
+    local function shopButtons()
+        local out = {}
+        local gui = plr:FindFirstChild("PlayerGui")
+        if not gui then return out end
+
+        local ok, list = pcall(function() return gui:GetDescendants() end)
+        if not ok or type(list) ~= "table" then return out end
+
+        for _, d in ipairs(list) do
+            local isButton = false
+            pcall(function() isButton = d:IsA("GuiButton") end)
+            if isButton then
+                local visible, width, height = false, 0, 0
+                pcall(function()
+                    visible = d.Visible and true or false
+                    width = d.AbsoluteSize.X
+                    height = d.AbsoluteSize.Y
+                end)
+
+                if visible and width > 0 and height > 0
+                    and looksBuyable(tostring(d.Text or "") .. " " .. tostring(d.Name)) then
+                    out[#out + 1] = d
+                end
+            end
+        end
+
+        local function buttonY(button)
+            local y = 0
+            pcall(function() y = button.AbsolutePosition.Y end)
+            return y
+        end
+
+        table.sort(out, function(a, b) return buttonY(a) < buttonY(b) end)
+
+        return out
+    end
+
+    local function clickButton(button)
+        if type(mousemoveabs) ~= "function" then
+            if not warnedMove then
+                warnedMove = true
+                print("[NoctisHub] this executor has no mousemoveabs, so shop buttons cannot be clicked")
+            end
+            return false
+        end
+
+        local pos, size
+        pcall(function()
+            pos = button.AbsolutePosition
+            size = button.AbsoluteSize
+        end)
+        if not pos or not size then return false end
+
+        pcall(mousemoveabs, pos.X + size.X / 2, pos.Y + size.Y / 2)
+        task.wait(0.05)
+        pcall(mouse1press)
+        task.wait(0.05)
+        pcall(mouse1release)
+        return true
+    end
+
+    local function buyOnce()
+        if buyRemote ~= "" then
+            return fire(buyRemote)
+        end
+
+        local buttons = shopButtons()
+        if #buttons == 0 then
+            if not warnedBuy then
+                warnedBuy = true
+                print("[NoctisHub] no shop button matched - open the shop once, or put its remote in the box")
+            end
+            return false
+        end
+
+        warnedBuy = false
+
+        -- bottom-most first: shop lists normally go up in price, so the last
+        -- entry is the best one the player can afford
+        for i = #buttons, 1, -1 do
+            if clickButton(buttons[i]) then return true end
+        end
+        return false
+    end
+
+    task.spawn(function()
+        while env.NoctisHub == registry do
+            if autoBuy then
+                if hubOpen() then
+                    task.wait(0.5)
+                else
+                    buyOnce()
+                    task.wait(buyDelay)
+                end
+            else
+                warnedBuy = false
                 task.wait(1)
             end
         end
@@ -334,7 +492,7 @@ return function(section, data)
     ----------------------------------------------------------------
 
     section:Label("Ugc - throw trainer", { size = 15 })
-    elements:Paragraph("Throw power, cash and skins from the place's own stats. Auto throw replays your own mouse press, so it waits while this window is open.", section)
+    elements:Paragraph("Auto train is the whole loop: throw, claim the training bonus and keep the best base skin. Auto throw replays your own mouse press, so it waits while this window is open.", section)
 
     local statusRow = elements:Label(statusText(), section, { size = 11, wrap = true })
     local statusLabel = nil
@@ -356,6 +514,15 @@ return function(section, data)
     ----------------------------------------------------------------
     elements:Label("Training", section)
 
+    elements:Toggle("Auto train (throw + bonus + best skin)", section, autoTrain, function(v)
+        autoTrain = v
+        remember("autoTrain", v)
+
+        if v then
+            print("[NoctisHub] auto train on | " .. statusText())
+        end
+    end)
+
     elements:Toggle("Auto throw", section, autoThrow, function(v)
         autoThrow = v
         remember("autoThrow", v)
@@ -366,6 +533,21 @@ return function(section, data)
         if v and not inputReady() then
             print("[NoctisHub] this executor cannot press the mouse, auto throw will sit still")
         end
+    end)
+
+    elements:Textbox("Stop after N throws (0 = unlimited)", section, tostring(throwLimit), function(v)
+        local n = tonumber(v)
+        if not n then return end
+
+        throwLimit = math.clamp(math.floor(n), 0, 100000)
+        limitNotified = false
+        remember("throwLimit", throwLimit)
+    end)
+
+    elements:Button("Reset throw counter", section, function()
+        throwCount = 0
+        limitNotified = false
+        print("[NoctisHub] throw counter reset (" .. counterText() .. ")")
     end)
 
     elements:Textbox("Hold time (seconds)", section, tostring(holdTime), function(v)
@@ -386,14 +568,14 @@ return function(section, data)
 
     elements:Button("Throw once", section, function()
         if throwOnce() then
-            print("[NoctisHub] one throw sent")
+            print("[NoctisHub] one throw sent (" .. counterText() .. ")")
         end
     end)
 
     ----------------------------------------------------------------
     elements:Label("Base skins (auto best)", section)
 
-    elements:Paragraph("The game reports the multiplier of whatever skin you wear, so this walks the skins you own and keeps the highest one. The id range below is only used when the owned list cannot be read.", section)
+    elements:Paragraph("The game reports the multiplier of whatever skin you wear, so this walks the skins you own and keeps the highest one. The id range below is only used when the owned list cannot be read. Auto train keeps this running.", section)
 
     elements:Toggle("Auto equip best base skin", section, autoSkin, function(v)
         autoSkin = v
@@ -414,6 +596,47 @@ return function(section, data)
 
     elements:Button("Equip best base skin now", section, function()
         task.spawn(equipBestSkin)
+    end)
+
+    ----------------------------------------------------------------
+    elements:Label("Buy best", section)
+
+    elements:Paragraph("No buy remote we can trust in the dump, so the default is the shop GUI: it finds the buttons you would click, moves the mouse there and clicks the bottom-most match (shop lists normally climb in price). Type a remote name to fire that instead, and set the keywords so nothing else gets clicked.", section)
+
+    elements:Toggle("Auto buy best", section, autoBuy, function(v)
+        autoBuy = v
+        remember("autoBuy", v)
+
+        if v then
+            local buttons = shopButtons()
+            print(string.format("[NoctisHub] auto buy on - %d shop button(s) matched", #buttons))
+        end
+    end)
+
+    elements:Textbox("Buy keywords (comma separated)", section, buyKeywords, function(v)
+        buyKeywords = tostring(v)
+        remember("buyKeywords", buyKeywords)
+    end)
+
+    elements:Textbox("Buy remote (optional, replaces the clicking)", section, buyRemote, function(v)
+        buyRemote = tostring(v or "")
+        remember("buyRemote", buyRemote)
+    end)
+
+    elements:Textbox("Buy delay (seconds)", section, tostring(buyDelay), function(v)
+        local n = tonumber(v)
+        if not n then return end
+
+        buyDelay = math.clamp(n, 0.5, 30)
+        remember("buyDelay", buyDelay)
+    end)
+
+    elements:Button("Buy once now", section, function()
+        if buyOnce() then
+            print("[NoctisHub] buy sent")
+        else
+            print("[NoctisHub] nothing to buy right now")
+        end
     end)
 
     ----------------------------------------------------------------
