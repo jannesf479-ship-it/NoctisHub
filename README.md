@@ -313,6 +313,24 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.7 — auto train, a 20 throw limit and auto buy best (120219252362013)**
+
+- "Auto train" is one master switch for the throw loop: it throws, claims the
+  training bonus and keeps the best base skin in a single pass
+- the throw loop now stops after 20 throws by default: the counter is visible in
+  the status row (`Throws 20/20`), the limit is a textbox (`0` = unlimited) and
+  "Reset throw counter" starts the next run
+- "Auto buy best": the dump has no buy remote we can trust, so the default route
+  is the game's own shop GUI — the module finds the buttons whose text matches
+  the keyword list (default `buy,upgrade,purchase,unlock`), moves the real mouse
+  onto the bottom-most match (shop lists normally climb in price) and clicks it.
+  Type a remote name in the optional box and it is fired instead, still
+  throttled to 0.35 s and still without arguments
+- auto buy waits while the hub is open, for the same reason the throw loop does:
+  a click that lands on the window only toggles a widget
+- new settings, all saved per place: auto train, throw limit, buy keywords, buy
+  remote and buy delay
+
 **1.5.6 — a module for the throw trainer place (120219252362013)**
 
 - new game module `src/games/120219252362013.lua`, listed as "Ugc (throw trainer)":
