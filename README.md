@@ -313,6 +313,20 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.3 — one hub at a time, and Retry tidies up after itself**
+
+- fixed: retrying after a failed boot could leave the failure notice on screen
+  next to a fresh window, and repeated failures stacked a second notice panel on
+  top of the first. There is exactly one notice now: a new one replaces the old
+- fixed: a boot that died half way through could leave its ScreenGui behind, so
+  the next run showed two hubs. The loader now removes any `NoctisHub` ScreenGui
+  it finds (gethui, then CoreGui, then PlayerGui) before it builds anything, and
+  a failed boot clears the half-built window before it shows the notice
+- *Retry* closes its own notice first, and cannot start twice from a double
+  click (a latch in the retry path plus a 0.25 s debounce on the notice buttons)
+- notice buttons use `Activated` (touch, mouse, gamepad) instead of
+  `MouseButton1Click` alone, so Retry also works on a phone
+
 **1.5.2 — drag that goes where your mouse goes, a calmer press effect, X only**
 
 - fixed: dragging the window snapped it by half its size on the first pixel,

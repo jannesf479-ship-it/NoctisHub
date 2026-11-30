@@ -437,6 +437,18 @@ function UI:_parentScreen(screen)
         parent = ok and CoreGui or nil
     end
     if not parent then parent = LP:WaitForChild("PlayerGui") end
+
+    -- never two hubs: a previous boot (or a manual re-run) may have left its
+    -- ScreenGui behind, so clear the way before we add ours
+    local okKids, kids = pcall(function() return parent:GetChildren() end)
+    if okKids and kids then
+        for _, child in ipairs(kids) do
+            if child ~= screen and child.Name == screen.Name and child:IsA("ScreenGui") then
+                pcall(function() child:Destroy() end)
+            end
+        end
+    end
+
     screen.Parent = parent
 end
 
