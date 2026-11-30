@@ -282,7 +282,7 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
 
 ## Notes on the game modules
 
-The 63 modules under `src/games/` were audited in this change:
+The 64 modules under `src/games/` were audited in this change:
 
 - every developer/diagnostic entry was removed — diagnostics sections, remote
   loggers, traffic and payload copies, "dump remotes / modules / state",
@@ -312,6 +312,26 @@ account you do not care about.
 ---
 
 ## Changelog
+
+**1.5.5 — a module for the keycap merge place (113823901734705)**
+
+- new game module `src/games/113823901734705.lua`, listed as "Ugc (keycap merge)":
+  one live line with keycaps, money, buy tier, balls, chests on the map, the next
+  chest drop, the daily streak and whether a piñata is up
+- auto claim for the daily reward, offline earnings, chests that are actually
+  lying on the map and piñata hits, an optional auto rebirth with its own delay,
+  and a paced index-reward claim over a from/to range — plus one-shot buttons for
+  the gem upgrade, the keycap ball pickup, go home and a plinko drop
+- the daily loop is latched on the game's own `DailyClaimedToday` flag and a chest
+  is claimed once per model, so neither loop repeats a call the server has already
+  answered
+- `ChestUnlock` is the Robux purchase and is never fired; `AdminCommand`,
+  `FilmCommand`, `AnalyticsPing`, `NiteTrack`, `NiteDataRemote` and
+  `ExperienceRestart` are never fired either
+- the module was written from the place's dump, so the claim remotes are fired
+  without arguments and the server stays the judge of what is allowed
+- every toggle is saved per place id, so the next visit starts where the last one
+  left off
 
 **1.5.4 — dragging that keeps up, a patient failure panel, a draggable pill**
 
