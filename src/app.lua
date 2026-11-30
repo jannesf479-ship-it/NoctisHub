@@ -45,6 +45,22 @@ return function(Noctis)
     })
     Noctis.win = win
 
+    -- where the window was left survives a rejoin (the pill too)
+    win.onDrop = function(which, position)
+        if not position or not position.X then return end
+        Noctis.setconfig(which == "pill" and "pill_pos" or "ui_pos", {
+            x = math.floor(position.X.Offset),
+            y = math.floor(position.Y.Offset),
+        })
+    end
+
+    local savedPos = Noctis.getconfig("ui_pos")
+    if type(savedPos) == "table" and tonumber(savedPos.x) and tonumber(savedPos.y) then
+        pcall(function()
+            win.frame.Position = UDim2.new(0, math.floor(savedPos.x), 0, math.floor(savedPos.y))
+        end)
+    end
+
     -- no unload button: the X in the header is the one way out and it unloads
     -- the whole hub. The sidebar footer is just the version stamp.
     local touchLayout = win.TouchLayout and win:TouchLayout() or false
@@ -127,7 +143,16 @@ return function(Noctis)
     local player = win:Tab("Player")
     local move = player:Section("Movement")
 
-    local flySpeed = 90
+    -- every setting on this tab is stored the moment it changes - including the
+    -- "off" state - and the widget starts from the stored value, so a rejoin
+    -- comes back exactly where the last session ended
+    local function saved(key, fallback)
+        local value = Noctis.getconfig(key)
+        if value == nil then return fallback end
+        return value
+    end
+
+    local flySpeed = saved("fly_speed", 90)
     local flyPos, flyGyro, flyConn
 
     local function stopFly()
@@ -195,8 +220,9 @@ return function(Noctis)
         Noctis.track(flyConn)
     end
 
-    move:Toggle("Flight (WASD + Space / LeftCtrl)", false, function(on)
+    move:Toggle("Flight (WASD + Space / LeftCtrl)", saved("flight", false), function(on)
         env.noctisFly = on
+        Noctis.setconfig("flight", on)
         if on then
             startFly()
             Noctis.track(LP.CharacterAdded:Connect(function()
@@ -215,8 +241,9 @@ return function(Noctis)
 
     -- noclip
     local noclipConn
-    move:Toggle("Noclip", false, function(on)
+    move:Toggle("Noclip", saved("noclip", false), function(on)
         env.noctisNoclip = on
+        Noctis.setconfig("noclip", on)
         if on and not noclipConn then
             noclipConn = RunService.Stepped:Connect(function()
                 if not env.noctisNoclip then return end
@@ -237,8 +264,9 @@ return function(Noctis)
 
     -- infinite jump
     local jumpConn
-    move:Toggle("Infinite jump", false, function(on)
+    move:Toggle("Infinite jump", saved("infinite_jump", false), function(on)
         env.noctisJump = on
+        Noctis.setconfig("infinite_jump", on)
         if on and not jumpConn then
             jumpConn = UserInputService.JumpRequest:Connect(function()
                 local h = hum()
@@ -258,13 +286,15 @@ return function(Noctis)
         if h then h.WalkSpeed = value end
     end
 
-    move:Slider("Walk speed", 8, 200, 16, function(v)
+    env.noctisWalk = saved("walk_speed", nil)
+
+    move:Slider("Walk speed", 8, 200, saved("walk_speed", 16), function(v)
         env.noctisWalk = v
         applyWalk(v)
         Noctis.setconfig("walk_speed", v)
     end)
 
-    move:Slider("Jump power", 50, 300, 50, function(v)
+    move:Slider("Jump power", 50, 300, saved("jump_power", 50), function(v)
         local h = hum()
         if h then
             h.UseJumpPower = true
@@ -273,8 +303,9 @@ return function(Noctis)
         Noctis.setconfig("jump_power", v)
     end)
 
-    move:Slider("Gravity", 20, 300, workspace.Gravity, function(v)
+    move:Slider("Gravity", 20, 300, saved("gravity", workspace.Gravity), function(v)
         workspace.Gravity = v
+        Noctis.setconfig("gravity", v)
     end)
 
     Noctis.track(LP.CharacterAdded:Connect(function()
@@ -282,11 +313,32 @@ return function(Noctis)
         if env.noctisWalk then applyWalk(env.noctisWalk) end
     end))
 
+    -- sliders do not fire their callback when they are created, so the stored
+    -- movement values are applied once by hand
+    task.defer(function()
+        pcall(function()
+            local h = hum()
+            if h then
+                if env.noctisWalk then h.WalkSpeed = env.noctisWalk end
+
+                local jump = saved("jump_power", nil)
+                if jump then
+                    h.UseJumpPower = true
+                    h.JumpPower = jump
+                end
+            end
+
+            local gravity = saved("gravity", nil)
+            if gravity then workspace.Gravity = gravity end
+        end)
+    end)
+
     -- utility
     local util = player:Section("Utility")
 
-    util:Toggle("Anti AFK", false, function(on)
+    util:Toggle("Anti AFK", saved("anti_afk", false), function(on)
         env.noctisAfk = on
+        Noctis.setconfig("anti_afk", on)
         if on then
             local vuser = game:GetService("VirtualUser")
             local conn = LP.Idled:Connect(function()
@@ -301,7 +353,8 @@ return function(Noctis)
     end)
 
     local lightDefaults
-    util:Toggle("Fullbright", false, function(on)
+    util:Toggle("Fullbright", saved("fullbright", false), function(on)
+        Noctis.setconfig("fullbright", on)
         if on then
             lightDefaults = lightDefaults or {
                 Brightness = Lighting.Brightness,
@@ -324,12 +377,12 @@ return function(Noctis)
         end
     end)
 
-    util:Toggle("Hide 3D world (fps boost)", false, function(on)
+    util:Toggle("Hide 3D world (fps boost)", saved("hide_3d", false), function(on)
         pcall(function() RunService:Set3dRenderingEnabled(not on) end)
         Noctis.setconfig("hide_3d", on)
     end)
 
-    util:Toggle("Rejoin when kicked", false, function(on)
+    util:Toggle("Rejoin when kicked", saved("rejoin_on_kick", false), function(on)
         env.noctisRejoin = on
         Noctis.setconfig("rejoin_on_kick", on)
         if on then

@@ -313,6 +313,25 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.11 — every setting is saved, including the ones you switch off**
+
+- the Player tab used to keep only a handful of values: Flight, Noclip, Infinite
+  jump, Anti AFK, Fullbright, Walk speed, Jump power and Gravity were gone after
+  the next load. All of them are stored now, and their **off** state is stored
+  too, so a feature you disabled stays disabled
+- restoring is automatic: toggles hand their callback the stored value when they
+  are created, so Flight/Noclip/Anti AFK/Fullbright/Hide 3D/Rejoin come back on
+  their own, and the sliders (walk speed, jump power, gravity) are applied once
+  after the window is built and again on every respawn
+- the window position is written when you drop it (and the pill position too) and
+  put back on the next load
+- `saveConfig` now says something when the executor cannot write
+  `NoctisHub/Config.json` instead of losing the settings silently, `Noctis.save`
+  is exposed for a forced write, and the unload routine writes one last time
+- `DEFAULTS` grew: `flight`, `noclip`, `infinite_jump`, `anti_afk`, `fullbright`
+  plus the keys that were already there, so "reset saved settings" gives a clean,
+  fully populated config
+
 **1.5.10 — auto throw and auto train rebuilt around real input (120219252362013)**
 
 - the throw used to be `mouse1press`/`mouse1release` only. Plenty of executors do

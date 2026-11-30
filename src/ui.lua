@@ -764,11 +764,18 @@ function UI:_build()
 
     -- behaviours ---------------------------------------------------
     if not touch then
-        self:_makeDraggable(win, dragHandle)
+        self:_makeDraggable(win, dragHandle, {
+            onDrop = function(position)
+                if type(self.onDrop) == "function" then pcall(self.onDrop, "win", position) end
+            end,
+        })
         -- the minimised pill can be moved too; a tap without movement restores
         self:_makeDraggable(pill, pill, {
             onClick = function() self:Restore() end,
             alsoGrab = { pillText },
+            onDrop = function(position)
+                if type(self.onDrop) == "function" then pcall(self.onDrop, "pill", position) end
+            end,
         })
     end
 
@@ -954,6 +961,10 @@ function UI:_makeDraggable(target, handle, opts)
         self.dragging = false
         wantX, wantY = nil, nil
         if wasTap and opts.onClick then opts.onClick() end
+        -- remember where it was dropped (app.lua stores it in the config)
+        if not wasTap and opts.onDrop then
+            pcall(opts.onDrop, target.Position)
+        end
     end))
 end
 
