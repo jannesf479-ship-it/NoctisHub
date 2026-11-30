@@ -13,7 +13,7 @@
         no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.5.10"
+local VERSION = "1.5.11"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
@@ -391,6 +391,12 @@ local DEFAULTS = {
     dump_mode = "Standard",
     hide_3d = false,
     rejoin_on_kick = false,
+    -- Player tab features are stored too, including their "off" state
+    flight = false,
+    noclip = false,
+    infinite_jump = false,
+    anti_afk = false,
+    fullbright = false,
 }
 
 local function copyDefaults()
@@ -491,11 +497,24 @@ end
 -- config api
 ----------------------------------------------------------------
 
+local saveWarned = false
+
 local function saveConfig()
-    pcall(function()
+    local ok, err = pcall(function()
         writefile(CONFIG_PATH, HttpService:JSONEncode(config))
     end)
+
+    if not ok and not saveWarned then
+        saveWarned = true
+        warn("[" .. NAME .. "] could not write " .. CONFIG_PATH .. " (" .. tostring(err)
+            .. ") - settings will not survive a rejoin")
+    end
+
+    return ok
 end
+
+-- anything that wants to be sure its settings are on disk can ask for it
+Noctis.save = saveConfig
 
 function Noctis.getconfig(key)
     return config.settings[key]
@@ -706,6 +725,9 @@ function Noctis.unload(opts)
     opts = opts or {}
     if Noctis.unloaded then return end
     Noctis.unloaded = true
+
+    -- last write: whatever changed since the last toggle is on disk too
+    saveConfig()
 
     -- 1. stop every tracked thread (farm loops, feature loops) - except the one
     -- we are running in right now, which is usually the click that asked for it.
