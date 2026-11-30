@@ -13,7 +13,7 @@
         no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.5.3"
+local VERSION = "1.5.4"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
@@ -65,6 +65,38 @@ end
 
 local NOTICE_NAME = NAME .. "Notice"
 
+-- every ScreenGui the ui library created, across runs. A hidden folder from
+-- gethui can change between executes, so the name lookup alone is not enough.
+local function destroyTrackedGuis(keepName)
+    local list = env.NoctisHubGuis
+    if type(list) ~= "table" then return 0 end
+    local removed = 0
+    for i = #list, 1, -1 do
+        local gui = list[i]
+        local keep = keepName ~= nil and gui ~= nil and gui.Name == keepName
+        if not keep then
+            if gui then
+                pcall(function() gui:Destroy() end)
+                removed = removed + 1
+            end
+            list[i] = nil
+        end
+    end
+    return removed
+end
+
+-- last writer wins: two executes that overlap must not both leave a window up
+local bootToken = (tonumber(env.NoctisHubBoot) or 0) + 1
+env.NoctisHubBoot = bootToken
+
+local function superseded()
+    return tonumber(env.NoctisHubBoot) ~= bootToken
+end
+
+local function hubIsUp()
+    return type(env.NoctisHub) == "table" and env.NoctisHub.win ~= nil
+end
+
 -- only ever one boot notice on screen
 local function closeNotices()
     return purgeScreen(NOTICE_NAME)
@@ -75,6 +107,7 @@ end
 if type(env.NoctisHub) == "table" and type(env.NoctisHub.unload) == "function" then
     pcall(env.NoctisHub.unload, { quiet = true, block = false })
 end
+destroyTrackedGuis()
 purgeScreen(NAME)
 
 if type(isfolder) == "function" and not isfolder(NAME) then
@@ -218,7 +251,7 @@ local bootFail
 -- fetch init.lua again and run it (used by "Retry")
 local retrying = false
 
-local function executeAgain(tag)
+local function executeAgain(tag, silent)
     if retrying then return end
     retrying = true
 
@@ -233,7 +266,7 @@ local function executeAgain(tag)
         if not ok or type(body) ~= "string" or body == "" then
             retrying = false
             warn("[" .. NAME .. "] could not re-fetch init.lua: " .. tostring(body))
-            bootFail("re-downloading init.lua", body)
+            if not silent then bootFail("re-downloading init.lua", body) end
             return
         end
         local fn, err = loadstring(body)
@@ -252,9 +285,47 @@ local function executeAgain(tag)
     end)
 end
 
--- last resort: print, write a log file, and put the message on the screen
+-- last resort: print, write a log file, and - only after 15 s of still being
+-- down - put the message on the screen. A slow executor used to get the
+-- failure panel while the hub was one second away from working.
+local FAIL_NOTICE_DELAY = 15
+local failArmed = false
+local failStage, failDetail = "starting", ""
+
+-- how many boots have failed in a row, shared across retries: otherwise every
+-- retried chunk scheduled its own auto-retry and the hub retried forever
+local MAX_AUTO_TRIES = 3
+local function failsSoFar() return tonumber(env.NoctisHubFails) or 0 end
+
+local showFailNotice
+showFailNotice = function()
+    if hubIsUp() then
+        failArmed = false
+        return
+    end
+    if retrying then
+        -- a retry is still running: check again shortly instead of lying
+        task.delay(5, showFailNotice)
+        return
+    end
+
+    failArmed = false
+    env.NoctisHubFails = 99          -- the panel is up: stop retrying by itself
+    pcall(destroyTrackedGuis)
+    pcall(purgeScreen, NAME)
+
+    noticePanel("NoctisHub could not start", failStage .. " failed:\n\n" .. failDetail
+        .. "\n\nDetails are in " .. NAME .. "/last_error.txt", {
+        { "Retry", true, function()
+            env.NoctisHubFails = 0
+            executeAgain("retry_")
+        end },
+    })
+end
+
 bootFail = function(stage, err)
     local detail = tostring(err)
+    failStage, failDetail = stage, detail
     warn("[" .. NAME .. "] " .. stage .. " failed: " .. detail)
 
     local execName = "?"
@@ -276,14 +347,28 @@ bootFail = function(stage, err)
         }, "\n"))
     end)
 
-    -- a boot can die after the window was already half built: remove it, then
-    -- show one notice on its own
+    -- a boot can die after the window was already half built: drop it at once,
+    -- but say nothing on screen yet and keep a notice that is already up
+    pcall(destroyTrackedGuis, NOTICE_NAME)
     pcall(purgeScreen, NAME)
 
-    noticePanel("NoctisHub could not start", stage .. " failed:\n\n" .. detail
-        .. "\n\nDetails are in " .. NAME .. "/last_error.txt", {
-        { "Retry", true, function() executeAgain("retry_") end },
-    })
+    if hubIsUp() then return end
+
+    local fails = failsSoFar() + 1
+    env.NoctisHubFails = fails
+
+    -- a couple of quiet attempts first: most "failures" are just slow http
+    if fails <= MAX_AUTO_TRIES then
+        task.delay(2 * fails, function()
+            if hubIsUp() or retrying or superseded() then return end
+            executeAgain("auto" .. tostring(fails), true)
+        end)
+    end
+
+    -- one panel per failure episode, 15 s after the first failure
+    if failArmed then return end
+    failArmed = true
+    task.delay(FAIL_NOTICE_DELAY, showFailNotice)
 end
 
 -- older builds wrote a per-place block file after unload; that behaviour is
@@ -472,15 +557,17 @@ function env.gitfetch(url)
     local full = url .. sep .. "nh=" .. tostring(math.floor(tick() * 100)) .. "_" .. tostring(math.random(1, 100000))
 
     local lastErr
-    for attempt = 1, 3 do
+    -- 5 tries with a growing pause: a slow executor needs a moment, and a
+    -- 0.25 s retry turned a hiccup into a "failed to load" panel
+    for attempt = 1, 5 do
         local ok, body = pcall(function() return game:HttpGet(full) end)
         if ok and type(body) == "string" and body ~= "" then
             return body
         end
         lastErr = ok and "empty response" or body
-        if attempt < 3 then task.wait(0.25) end
+        if attempt < 5 then task.wait(0.4 * attempt) end
     end
-    error("fetch failed after 3 tries: " .. tostring(lastErr), 0)
+    error("fetch failed after 5 tries: " .. tostring(lastErr), 0)
 end
 
 function env.getgitpath(where)
@@ -693,9 +780,11 @@ function Noctis.unload(opts)
         end
     end)
 
-    -- 7. forget the session
-    env.NoctisHub = nil
-    env.elements = nil
+    -- 7. forget the session (but never wipe a newer session that replaced us)
+    if env.NoctisHub == Noctis then
+        env.NoctisHub = nil
+        env.elements = nil
+    end
 
     if not opts.quiet then
         print("[" .. NAME .. "] unloaded. nothing is blocked, just run the loader again when you want it back")
@@ -727,6 +816,14 @@ if not appBuilder then
     return
 end
 
+if superseded() then
+    -- another execute started while we were downloading: it owns the screen now.
+    -- Only tear down if we are still the registered session, otherwise we would
+    -- delete the newer run's globals.
+    if env.NoctisHub == Noctis then pcall(Noctis.unload, { quiet = true }) end
+    return
+end
+
 local ok, appOrErr = xpcall(appBuilder, function(err)
     return debug.traceback(tostring(err), 2)
 end, Noctis)
@@ -735,6 +832,13 @@ if not ok then
     return
 end
 Noctis.app = appOrErr
+env.NoctisHubFails = 0            -- this episode is over, it worked
+
+if superseded() then
+    -- a newer boot finished after us: leave exactly one window standing
+    if env.NoctisHub == Noctis then pcall(Noctis.unload, { quiet = true }) end
+    return
+end
 
 -- housekeeping that only makes sense once the gui exists
 pcall(function()
