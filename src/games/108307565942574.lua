@@ -1,7 +1,7 @@
 -- RNG Heroes
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -18,7 +18,7 @@ return function(section, data)
     setdata.zone = setdata.zone or "Forest"
     setdata.maxremotes = setdata.maxremotes or 200
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local remotes = replicatedstorage:WaitForChild("Remotes", 10)
     local prestigeRequested = remotes:WaitForChild("PrestigeRequested", 10)
@@ -137,7 +137,7 @@ return function(section, data)
     -- refresh it in the background so walking into a new zone is picked up.
     -- only runs while the farm is on, and dies with the script on unload.
     task.spawn(function()
-        while env.BrainrotPolice do
+        while env.NoctisHub do
             if env.AutoClickAttack then
                 local detected = detectZone()
                 if detected and detected ~= zone then
@@ -154,9 +154,9 @@ return function(section, data)
         if detected then
             zone = detected
             env.setconfig("zone", detected)
-            print("[BrainrotPolice] zone:", detected)
+            print("[NoctisHub] zone:", detected)
         else
-            warn("[BrainrotPolice] could not detect a zone from workspace.Zones")
+            warn("[NoctisHub] could not detect a zone from workspace.Zones")
         end
     end)
 

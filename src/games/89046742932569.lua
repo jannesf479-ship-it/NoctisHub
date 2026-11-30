@@ -1,7 +1,7 @@
 -- sail for brainrots
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     getgenv().Farming = false
     getgenv().Selling = false
     getgenv().ChosenZone = nil
@@ -13,7 +13,7 @@ return function(section, data)
     setdata.farmzone = setdata.farmzone or "13"
     setdata.maxprice = setdata.maxprice or "0"
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local player = game:GetService("Players").LocalPlayer
     local zonesFold = workspace.Zones

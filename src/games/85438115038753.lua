@@ -27,9 +27,9 @@
 --     workspace.NewMap.PostStation, workspace.NewMap.Ineed
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
-    local registry = env.BrainrotPolice
+    local registry = env.NoctisHub
 
     local players = game:GetService("Players")
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -49,9 +49,9 @@ return function(section, data)
     setdata.product = setdata.product or "Best Owned"
     setdata.orderQty = tonumber(setdata.orderQty) or 10
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
-    local LOG_FILE = "BrainrotPolice/dropshipping_traffic.txt"
+    local LOG_FILE = "NoctisHub/dropshipping_traffic.txt"
     local lastReport = ""
 
     ----------------------------------------------------------------
@@ -249,10 +249,6 @@ return function(section, data)
             return bestOwnedProduct()
         end
         return sel
-    end
-
-    local function productTotalStock(id)
-        return numAttr("Avail_" .. id, 0) + numAttr("WH_" .. id, 0)
     end
 
     local function hasStockSpace()
@@ -1127,7 +1123,7 @@ return function(section, data)
     ----------------------------------------------------------------
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDOrder then
                 pcall(orderStockOnce)
                 task.wait(1.5)
@@ -1138,7 +1134,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDAccept then
                 pcall(acceptOrdersOnce)
                 task.wait(1.0)
@@ -1149,7 +1145,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDBuy then
                 pcall(buyCheapestUpgradeOnce)
                 task.wait(2.0)
@@ -1160,7 +1156,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDCampaign then
                 pcall(startBestCampaignOnce)
                 task.wait(5.0)
@@ -1171,7 +1167,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDTrain then
                 pcall(trainCheapestWorkerOnce)
                 task.wait(2.0)
@@ -1182,7 +1178,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDPrompts then
                 pcall(fireOwnPlotAndPackagePrompts)
                 task.wait(0.6)
@@ -1193,7 +1189,7 @@ return function(section, data)
     end)
 
     task.spawn(function()
-        while env.BrainrotPolice == registry do
+        while env.NoctisHub == registry do
             if env.MDClaim then
                 pcall(claimRewardsOnce)
                 task.wait(10.0)
@@ -1247,7 +1243,7 @@ return function(section, data)
         if #logBuf > LOG_MAX then table.remove(logBuf, 1) end
 
         if env.MDLog then
-            print("[BrainrotPolice] " .. line)
+            print("[NoctisHub] " .. line)
         end
     end
 
@@ -1352,63 +1348,6 @@ return function(section, data)
         return table.concat(L, "\n")
     end
 
-    local function scanRemotesAndUIReport()
-        local L = {}
-        local function add(s) L[#L+1] = tostring(s) end
-
-        add("=== ReplicatedStorage Remotes & Modules ===")
-        local remotes = allRemotes()
-        add("Remotes (" .. #remotes .. "):")
-        for _, r in ipairs(remotes) do
-            add("  " .. r.ClassName .. " | " .. fullName(r))
-        end
-
-        add("")
-        add("ReplicatedStorage Tree:")
-        for _, c in ipairs(replicatedstorage:GetChildren()) do
-            add("  " .. c.ClassName .. " | " .. c.Name .. " (" .. #c:GetChildren() .. " children)")
-            for _, sub in ipairs(c:GetChildren()) do
-                add("    " .. sub.ClassName .. " | " .. sub.Name)
-            end
-        end
-
-        add("")
-        add("Learned Remote Signatures:")
-        for k, v in pairs(learned) do
-            if v and v.remote then
-                add("  " .. k .. " -> " .. fullName(v.remote) .. " (" .. tostring(v.method) .. ")")
-            end
-        end
-
-        add("")
-        add("=== LaptopUI / PhoneUI Buttons ===")
-        local pgui = plr:FindFirstChildOfClass("PlayerGui")
-        if pgui then
-            for _, screenName in ipairs({ "LaptopUI", "PhoneUI", "HUD", "SpinUI", "StreakUI" }) do
-                local screen = pgui:FindFirstChild(screenName)
-                if screen then
-                    add("[" .. screenName .. "]")
-                    local count = 0
-                    local ok, desc = pcall(function() return screen:GetDescendants() end)
-                    if ok and desc then
-                        for _, d in ipairs(desc) do
-                            if d:IsA("TextButton") or d:IsA("ImageButton") then
-                                count = count + 1
-                                if count <= 80 then
-                                    add(string.format("  %s | vis=%s | %s",
-                                        fullName(d), tostring(d.Visible), buttonLabelText(d)))
-                                end
-                            end
-                        end
-                    end
-                    if count > 80 then add("  ... " .. (count - 80) .. " more buttons") end
-                end
-            end
-        end
-
-        return table.concat(L, "\n")
-    end
-
     ----------------------------------------------------------------
     -- UI
     ----------------------------------------------------------------
@@ -1423,7 +1362,7 @@ return function(section, data)
     elements:Button("Copy Status", section, function()
         lastReport = statusReport()
         local ok = pcall(setclipboard, lastReport)
-        print("[BrainrotPolice] " .. (ok and "status copied" or "could not copy"))
+        print("[NoctisHub] " .. (ok and "status copied" or "could not copy"))
     end)
 
     ----------------------------------------------------------------
@@ -1437,42 +1376,42 @@ return function(section, data)
     elements:Dropdown("Product", section, prodOptions, setdata.product, function(v)
         setdata.product = v
         env.setconfig("product", v)
-        print("[BrainrotPolice] target product -> " .. tostring(targetProduct()))
+        print("[NoctisHub] target product -> " .. tostring(targetProduct()))
     end)
 
     elements:Button("Order Best Stock Once", section, function()
         local ok, info = orderStockOnce()
-        print("[BrainrotPolice] order stock (" .. tostring(info) .. "): " .. (ok and "triggered" or "no action / full"))
+        print("[NoctisHub] order stock (" .. tostring(info) .. "): " .. (ok and "triggered" or "no action / full"))
     end)
 
     elements:Toggle("Auto Order Best Stock", section, false, function(v)
         env.MDOrder = v
-        print("[BrainrotPolice] auto order stock " .. (v and ("on (" .. tostring(targetProduct()) .. ")") or "off"))
+        print("[NoctisHub] auto order stock " .. (v and ("on (" .. tostring(targetProduct()) .. ")") or "off"))
     end)
 
     elements:Button("Accept Orders Once", section, function()
         local n = acceptOrdersOnce()
-        print("[BrainrotPolice] accept orders triggered (" .. tostring(n) .. " actions)")
+        print("[NoctisHub] accept orders triggered (" .. tostring(n) .. " actions)")
     end)
 
     elements:Toggle("Auto Accept Orders", section, false, function(v)
         env.MDAccept = v
-        print("[BrainrotPolice] auto accept orders " .. (v and "on" or "off"))
+        print("[NoctisHub] auto accept orders " .. (v and "on" or "off"))
     end)
 
     elements:Button("Only Keep Best Product Active", section, function()
         local n, best = keepOnlyBestProductActive()
-        print("[BrainrotPolice] best product: " .. tostring(best) .. " | toggled " .. tostring(n) .. " products")
+        print("[NoctisHub] best product: " .. tostring(best) .. " | toggled " .. tostring(n) .. " products")
     end)
 
     elements:Button("Start Campaign (Best Product)", section, function()
         local ok, best = startBestCampaignOnce()
-        print("[BrainrotPolice] campaign (" .. tostring(best) .. "): " .. (ok and "triggered" or "not ready"))
+        print("[NoctisHub] campaign (" .. tostring(best) .. "): " .. (ok and "triggered" or "not ready"))
     end)
 
     elements:Toggle("Auto Campaign (Best Product)", section, false, function(v)
         env.MDCampaign = v
-        print("[BrainrotPolice] auto campaign " .. (v and "on" or "off"))
+        print("[NoctisHub] auto campaign " .. (v and "on" or "off"))
     end)
 
     ----------------------------------------------------------------
@@ -1481,50 +1420,50 @@ return function(section, data)
     elements:Button("Buy Cheapest Upgrade", section, function()
         local ok, upg = buyCheapestUpgradeOnce()
         if upg then
-            print(string.format("[BrainrotPolice] upgrade %s ($%d): %s", upg.name, upg.price, ok and "triggered" or "attempted"))
+            print(string.format("[NoctisHub] upgrade %s ($%d): %s", upg.name, upg.price, ok and "triggered" or "attempted"))
         else
-            print("[BrainrotPolice] no affordable unbought upgrade right now")
+            print("[NoctisHub] no affordable unbought upgrade right now")
         end
     end)
 
     elements:Toggle("Auto Buy Upgrades", section, false, function(v)
         env.MDBuy = v
-        print("[BrainrotPolice] auto buy upgrades " .. (v and "on" or "off"))
+        print("[NoctisHub] auto buy upgrades " .. (v and "on" or "off"))
     end)
 
     elements:Button("Train Cheapest Worker Stat", section, function()
         local ok, best = trainCheapestWorkerOnce()
         if best then
-            print(string.format("[BrainrotPolice] train %s %s ($%d): %s",
+            print(string.format("[NoctisHub] train %s %s ($%d): %s",
                 best.worker.name, best.stat, best.cost, ok and "triggered" or "attempted"))
         else
-            print("[BrainrotPolice] no affordable worker stat upgrade")
+            print("[NoctisHub] no affordable worker stat upgrade")
         end
     end)
 
     elements:Toggle("Auto Train Workers", section, false, function(v)
         env.MDTrain = v
-        print("[BrainrotPolice] auto train workers " .. (v and "on" or "off"))
+        print("[NoctisHub] auto train workers " .. (v and "on" or "off"))
     end)
 
     elements:Button("Hire Best Applicant", section, function()
         local ok, app = hireBestApplicantOnce()
         if app then
-            print(string.format("[BrainrotPolice] hire %s (%s, %s, $%d): %s",
+            print(string.format("[NoctisHub] hire %s (%s, %s, $%d): %s",
                 app.name, app.role, app.tier, app.cost, ok and "triggered" or "attempted"))
         else
-            print("[BrainrotPolice] no affordable applicant found")
+            print("[NoctisHub] no affordable applicant found")
         end
     end)
 
     elements:Toggle("Auto Plot & Package Prompts", section, false, function(v)
         env.MDPrompts = v
-        print("[BrainrotPolice] auto plot/package prompts " .. (v and "on" or "off"))
+        print("[NoctisHub] auto plot/package prompts " .. (v and "on" or "off"))
     end)
 
     elements:Toggle("Auto Claim Spin / Streak", section, false, function(v)
         env.MDClaim = v
-        print("[BrainrotPolice] auto claim spin/streak " .. (v and "on" or "off"))
+        print("[NoctisHub] auto claim spin/streak " .. (v and "on" or "off"))
     end)
 
     ----------------------------------------------------------------
@@ -1534,9 +1473,9 @@ return function(section, data)
         local plot = myPlot()
         local pos = posOf(plot)
         if pos and tweenTo(pos) then
-            print("[BrainrotPolice] teleported to " .. plot.Name)
+            print("[NoctisHub] teleported to " .. plot.Name)
         else
-            print("[BrainrotPolice] own plot not found")
+            print("[NoctisHub] own plot not found")
         end
     end)
 
@@ -1545,9 +1484,9 @@ return function(section, data)
         local post = map and map:FindFirstChild("PostStation")
         local pos = posOf(post)
         if pos and tweenTo(pos) then
-            print("[BrainrotPolice] teleported to PostStation")
+            print("[NoctisHub] teleported to PostStation")
         else
-            print("[BrainrotPolice] PostStation not found")
+            print("[NoctisHub] PostStation not found")
         end
     end)
 
@@ -1556,45 +1495,10 @@ return function(section, data)
         local ineed = map and map:FindFirstChild("Ineed")
         local pos = posOf(ineed)
         if pos and tweenTo(pos) then
-            print("[BrainrotPolice] teleported to Ineed Agency")
+            print("[NoctisHub] teleported to Ineed Agency")
         else
-            print("[BrainrotPolice] Ineed not found")
+            print("[NoctisHub] Ineed not found")
         end
     end)
 
-    ----------------------------------------------------------------
-    elements:Label("Diagnostics", section)
-
-    elements:Button("Scan Remotes & UI (Copy)", section, function()
-        lastReport = scanRemotesAndUIReport()
-        local ok = pcall(setclipboard, lastReport)
-        print(lastReport)
-        print("[BrainrotPolice] " .. (ok and "remotes & UI scan copied to clipboard" or "printed to console"))
-    end)
-
-    local logWasOn = false
-
-    elements:Toggle("Log Remotes (Auto-Learn)", section, false, function(v)
-        env.MDLog = v
-        if v then
-            logWasOn = true
-            installHook()
-            print("[BrainrotPolice] remote logger on — click Order / Accept / Buy once in LaptopUI to auto-learn & log")
-        elseif logWasOn then
-            logWasOn = false
-            if writefile and #logBuf > 0 then
-                pcall(writefile, LOG_FILE, table.concat(logBuf, "\n"))
-            end
-            print("[BrainrotPolice] remote logger off, saved to " .. LOG_FILE)
-        end
-    end)
-
-    elements:Button("Copy Remote Log", section, function()
-        if #logBuf == 0 then
-            print("[BrainrotPolice] remote log is empty")
-            return
-        end
-        local ok = pcall(setclipboard, table.concat(logBuf, "\n"))
-        print("[BrainrotPolice] " .. (ok and ("copied " .. #logBuf .. " lines") or "could not copy"))
-    end)
 end

@@ -1,7 +1,7 @@
 -- Unbox ASMR!
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -10,12 +10,7 @@ return function(section, data)
 
     local setdata = data[tostring(game.PlaceId)] or {}
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
-
-    local function getRoot(character)
-        if not character then return nil end
-        return character:FindFirstChild("HumanoidRootPart")
-    end
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     elements:Label("No features yet, coming soon", section)
 

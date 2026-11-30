@@ -1,7 +1,7 @@
 -- +1 Shrink per Step
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -16,7 +16,7 @@ return function(section, data)
     setdata.rebirth = setdata.rebirth or false
     setdata.room = setdata.room or "22"
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local MAX_ROOM = 22
 
@@ -93,7 +93,7 @@ return function(section, data)
                         end
                     end)
                 elseif not warned then
-                    warn("[BrainrotPolice] workspace.Rooms[\"" .. room .. "\"].Win not found")
+                    warn("[NoctisHub] workspace.Rooms[\"" .. room .. "\"].Win not found")
                     warned = true
                 end
 
@@ -127,48 +127,4 @@ return function(section, data)
     -- dump: lists the Events folder so the remaining features can be added
     ----------------------------------------------------------------
 
-    elements:Button("Dump Events (copies)", section, function()
-        local out = {}
-        local function add(line)
-            out[#out + 1] = line
-            print(line)
-        end
-
-        add("PlaceId: " .. tostring(game.PlaceId))
-
-        local folder = replicatedstorage:FindFirstChild("Events")
-        if folder then
-            add("======== ReplicatedStorage.Events ========")
-            for _, r in pairs(folder:GetDescendants()) do
-                add(r.ClassName .. " | " .. r:GetFullName())
-            end
-        else
-            add("no ReplicatedStorage.Events folder")
-        end
-
-        add("======== other remotes ========")
-        for _, r in pairs(replicatedstorage:GetDescendants()) do
-            if (r:IsA("RemoteEvent") or r:IsA("RemoteFunction"))
-                and not r:IsDescendantOf(folder or workspace) then
-                add(r.ClassName .. " | " .. r:GetFullName())
-            end
-        end
-
-        local rooms = workspace:FindFirstChild("Rooms")
-        if rooms then
-            local names = {}
-            for _, rm in pairs(rooms:GetChildren()) do
-                names[#names + 1] = rm.Name
-            end
-            add("======== rooms ========")
-            add(table.concat(names, ", "))
-        end
-
-        local text = table.concat(out, "\n")
-        pcall(function()
-            writefile("BrainrotPolice/dump_" .. tostring(game.PlaceId) .. ".txt", text)
-        end)
-        local copied = pcall(function() setclipboard(text) end)
-        print("[BrainrotPolice] dump copied=" .. tostring(copied))
-    end)
 end

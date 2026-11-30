@@ -1,7 +1,7 @@
 -- Brainrot base game (PlaceId 122526789002601)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -13,7 +13,7 @@ return function(section, data)
     setdata.farm = setdata.farm or false
     setdata.minmoney = setdata.minmoney or 0
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local SPAWNER = "CelestialBest"
     local FARM_DELAY = 0.2
@@ -205,7 +205,7 @@ return function(section, data)
             local part = wallPart()
 
             if not part then
-                warn("[BrainrotPolice] workspace.Zones." .. WALL_ZONE
+                warn("[NoctisHub] workspace.Zones." .. WALL_ZONE
                     .. ".Walls[" .. WALL_INDEX .. "] not found")
                 return
             end
@@ -269,7 +269,7 @@ return function(section, data)
 
                         if not spawner then
                             if not warned then
-                                warn("[BrainrotPolice] workspace.ItemSpawners." .. SPAWNER .. " not found")
+                                warn("[NoctisHub] workspace.ItemSpawners." .. SPAWNER .. " not found")
                                 warned = true
                             end
                             task.wait(1)
@@ -304,7 +304,7 @@ return function(section, data)
                         if plot then
                             holdAt(plot + Vector3.new(0, 3, 0), 0.4)
                         elseif not warned then
-                            warn("[BrainrotPolice] workspace.Plot_" .. plr.Name .. " not found")
+                            warn("[NoctisHub] workspace.Plot_" .. plr.Name .. " not found")
                             warned = true
                         end
 

@@ -1,7 +1,7 @@
 -- Grow a Garden 2 (PlaceId 97598239454123)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -33,7 +33,7 @@ return function(section, data)
     setdata.event = setdata.event or false
     setdata.sellpct = setdata.sellpct or 0
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     ----------------------------------------------------------------
     -- game modules and storage
@@ -187,9 +187,9 @@ return function(section, data)
                 end
             end)
 
-            env.BrainrotPolice = env.BrainrotPolice or {}
-            if env.BrainrotPolice.track then
-                env.BrainrotPolice.track(conn)
+            env.NoctisHub = env.NoctisHub or {}
+            if env.NoctisHub.track then
+                env.NoctisHub.track(conn)
             end
         end
     end
@@ -236,7 +236,7 @@ return function(section, data)
 
                 if not plants then
                     if not warned then
-                        warn("[BrainrotPolice] your garden was not found in workspace.Gardens")
+                        warn("[NoctisHub] your garden was not found in workspace.Gardens")
                         warned = true
                     end
 
@@ -282,7 +282,7 @@ return function(section, data)
 
     elements:Button("Sell All Now", section, function()
         if not fire("NPCS", "SellAll") then
-            warn("[BrainrotPolice] Networking.NPCS.SellAll not reachable")
+            warn("[NoctisHub] Networking.NPCS.SellAll not reachable")
         end
     end)
 
@@ -374,7 +374,7 @@ return function(section, data)
 
                 if not shop then
                     if not warned then
-                        warn("[BrainrotPolice] StockValues.SeedShop.Items not found")
+                        warn("[NoctisHub] StockValues.SeedShop.Items not found")
                         warned = true
                     end
 
@@ -435,7 +435,7 @@ return function(section, data)
 
                 if not a or not b or not backpack or not hum then
                     if not warned then
-                        warn("[BrainrotPolice] plant areas or character not ready")
+                        warn("[NoctisHub] plant areas or character not ready")
                         warned = true
                     end
 
@@ -508,7 +508,7 @@ return function(section, data)
 
                 if not spawns then
                     if not warned then
-                        warn("[BrainrotPolice] workspace.Map.WildPetSpawns not found")
+                        warn("[NoctisHub] workspace.Map.WildPetSpawns not found")
                         warned = true
                     end
 
@@ -631,72 +631,4 @@ return function(section, data)
         fire("TeleportButton", "Request", "Garden")
     end)
 
-    elements:Button("Show Stats", section, function()
-        local stats = plr:FindFirstChild("leaderstats")
-        local sheckles = stats and stats:FindFirstChild("Sheckles")
-
-        print("[BrainrotPolice] Sheckles: "
-            .. tostring(sheckles and sheckles.Value or "not found"))
-
-        for _, key in ipairs({
-            "FruitCount", "MaxFruitCapacity", "MaxEquippedPets", "GardenLikes",
-            "PlotId", "BackpackSpaceUpgradesPurchased", "PropSpaceUpgradesPurchased",
-        }) do
-            print("  " .. key .. " = " .. tostring(plr:GetAttribute(key)))
-        end
-    end)
-
-    -- Networking is a table of groups, listing it shows every action the
-    -- game exposes, which is where any further feature has to come from
-    elements:Button("Dump Networking", section, function()
-        local n = net()
-
-        if not n then
-            warn("[BrainrotPolice] SharedModules.Networking could not be required")
-            return
-        end
-
-        local lines = {}
-
-        for group, value in pairs(n) do
-            if type(value) == "table" then
-                local names = {}
-
-                for key in pairs(value) do
-                    names[#names + 1] = tostring(key)
-                end
-
-                table.sort(names)
-                lines[#lines + 1] = tostring(group) .. ": " .. table.concat(names, ", ")
-            else
-                lines[#lines + 1] = tostring(group)
-            end
-        end
-
-        table.sort(lines)
-
-        local text = table.concat(lines, "\n")
-        print("[BrainrotPolice] Networking:\n" .. text)
-
-        if setclipboard then
-            pcall(function() setclipboard(text) end)
-            print("[BrainrotPolice] copied to clipboard")
-        end
-    end)
-
-    elements:Button("Dump Teleports", section, function()
-        local tps = workspace:FindFirstChild("Teleports")
-
-        if not tps then
-            warn("[BrainrotPolice] workspace.Teleports not found")
-            return
-        end
-
-        local names = {}
-        for _, c in ipairs(tps:GetChildren()) do
-            names[#names + 1] = c.Name
-        end
-
-        print("[BrainrotPolice] Teleports: " .. table.concat(names, ", "))
-    end)
 end

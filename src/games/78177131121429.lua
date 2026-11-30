@@ -1,7 +1,7 @@
 -- Drill Blocks for Brainrots
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -18,7 +18,7 @@ return function(section, data)
     setdata.rebirth = setdata.rebirth or false
     setdata.basenum = setdata.basenum or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local network = replicatedstorage:WaitForChild("Network", 10)
     local remoteEvents = network:WaitForChild("RemoteEvents", 10)

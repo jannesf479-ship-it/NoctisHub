@@ -1,7 +1,7 @@
 -- Murder Mystery 2
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -22,7 +22,7 @@ return function(section, data)
     setdata.allroles = setdata.allroles or false
     setdata.coinmovemode = setdata.coinmovemode or "Teleport"
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local coinDelay = tonumber(setdata.coindelay) or 0.12
     local coinMoveMode = setdata.coinmovemode or "Teleport"
@@ -87,11 +87,11 @@ return function(section, data)
 
     elements:Button("Count Coins", section, function()
         local container = coinContainer()
-        print("[BrainrotPolice] container: "
+        print("[NoctisHub] container: "
             .. (container and container:GetFullName() or "NOT FOUND"))
 
         local coins = findCoins()
-        print("[BrainrotPolice] " .. #coins .. " coins")
+        print("[NoctisHub] " .. #coins .. " coins")
 
         for i, c in ipairs(coins) do
             if i > 3 then break end
@@ -137,9 +137,9 @@ return function(section, data)
                     local coins = findCoins()
 
                     if not announced then
-                        print("[BrainrotPolice] coin farm: " .. #coins .. " coins found")
+                        print("[NoctisHub] coin farm: " .. #coins .. " coins found")
                         if #coins == 0 then
-                            warn("[BrainrotPolice] no coins, press Count Coins during a round")
+                            warn("[NoctisHub] no coins, press Count Coins during a round")
                         end
                         announced = true
                     end
@@ -471,38 +471,4 @@ return function(section, data)
         end)
     end)
 
-    -- Debug button (updated to use common function)
-    elements:Button("Debug My Role", section, function()
-        local char = plr.Character
-        local backpack = plr:FindFirstChildOfClass("Backpack")
-
-        print("[BrainrotPolice] character: " .. (char and char.Name or "NONE"))
-        print("[BrainrotPolice] head: "
-            .. tostring(char and char:FindFirstChild("Head") ~= nil))
-
-        local function list(label, container)
-            if not container then
-                print("  " .. label .. ": missing")
-                return
-            end
-
-            local n = 0
-            for _, c in pairs(container:GetChildren()) do
-                if c:IsA("Tool") then
-                    n = n + 1
-                    print("  " .. label .. " tool: " .. c.Name)
-                end
-            end
-
-            if n == 0 then
-                print("  " .. label .. ": no tools")
-            end
-        end
-
-        list("character", char)
-        list("backpack", backpack)
-
-        print("[BrainrotPolice] detected role: " .. getPlayerRole(plr))
-        print("[BrainrotPolice] gui exists: " .. tostring(roleGui ~= nil and roleGui.Parent ~= nil))
-    end)
 end

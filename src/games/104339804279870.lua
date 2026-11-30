@@ -1,7 +1,7 @@
 -- Steal a Brainrot style base game (PlaceId 104339804279870)
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -13,7 +13,7 @@ return function(section, data)
     setdata.farm = setdata.farm or false
     setdata.minmoney = setdata.minmoney or 0
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- middle of the area, used while nothing is worth grabbing
     local AREA_POS = Vector3.new(-13, 6, 879)
@@ -216,7 +216,7 @@ return function(section, data)
                         task.wait(FARM_DELAY)
                     else
                         if not warned then
-                            warn("[BrainrotPolice] Plot_" .. plr.Name .. " not found")
+                            warn("[NoctisHub] Plot_" .. plr.Name .. " not found")
                             warned = true
                         end
                         task.wait(1)

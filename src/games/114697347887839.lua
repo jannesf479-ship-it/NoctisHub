@@ -1,7 +1,7 @@
 -- +1 Speed Monkey Escape
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -17,7 +17,7 @@ return function(section, data)
     setdata.world = setdata.world or "World 1"
     setdata.stage = setdata.stage or 1
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- workspace.Map.World<n>.Stages.Stage<n>.NormalWin
     local WORLD_OPTIONS = { "World 1", "World 2", "World 3", "World 4" }
@@ -69,7 +69,7 @@ return function(section, data)
                     warned = false
                     pcall(function() ev:FireServer() end)
                 elseif not warned then
-                    warn("[BrainrotPolice] Remotes.Rebirth not found")
+                    warn("[NoctisHub] Remotes.Rebirth not found")
                     warned = true
                 end
 
@@ -628,7 +628,7 @@ return function(section, data)
 
                     if not ok then
                         if err ~= "cancelled" and not warned then
-                            warn("[BrainrotPolice] " .. tostring(err))
+                            warn("[NoctisHub] " .. tostring(err))
                             warned = true
                         end
                         task.wait(1)

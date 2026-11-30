@@ -1,7 +1,7 @@
 -- Steal a Brainrot / World 2 helper
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -37,7 +37,7 @@ return function(section, data)
     setdata.buy_uncommon = setdata.buy_uncommon ~= false
     setdata.buy_common = setdata.buy_common ~= false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(data))
+    writefile("NoctisHub/Config.json", httpservice:JSONEncode(data))
 
     local glideSpeed = tonumber(setdata.glidespeed) or 65
     local flightSpeed = tonumber(setdata.flightspeed) or 120
@@ -223,7 +223,7 @@ return function(section, data)
         local shopUpdate = findRemote("ShopUpdate")
 
         if not shopUpdate then
-            warn("[BrainrotPolice] ShopUpdate not found, Auto Buy cannot arm")
+            warn("[NoctisHub] ShopUpdate not found, Auto Buy cannot arm")
             env.AutoBuy = false
             return
         end
@@ -233,11 +233,11 @@ return function(section, data)
                 task.spawn(onRestock)
             end)
 
-            if env.BrainrotPolice and env.BrainrotPolice.track then
-                env.BrainrotPolice.track(shopConn)
+            if env.NoctisHub and env.NoctisHub.track then
+                env.NoctisHub.track(shopConn)
             end
 
-            print("[BrainrotPolice] Auto Buy armed on " .. shopUpdate:GetFullName())
+            print("[NoctisHub] Auto Buy armed on " .. shopUpdate:GetFullName())
         elseif typeof(shopUpdate) == "table" then
             local connected = pcall(function()
                 local fn = shopUpdate.connect or shopUpdate.listen
@@ -249,9 +249,9 @@ return function(section, data)
             end)
 
             if connected then
-                print("[BrainrotPolice] Auto Buy armed on the remo listener")
+                print("[NoctisHub] Auto Buy armed on the remo listener")
             else
-                warn("[BrainrotPolice] could not connect to ShopUpdate")
+                warn("[NoctisHub] could not connect to ShopUpdate")
                 env.AutoBuy = false
             end
         end
@@ -448,8 +448,8 @@ return function(section, data)
                 pcall(updateTracers)
             end)
 
-            if env.BrainrotPolice and env.BrainrotPolice.track then
-                env.BrainrotPolice.track(tracerConn)
+            if env.NoctisHub and env.NoctisHub.track then
+                env.NoctisHub.track(tracerConn)
             end
         end
 
@@ -541,10 +541,10 @@ return function(section, data)
 
         local ok, folder = pcall(buildWorld2Help)
         if ok and folder then
-            print("[BrainrotPolice] World 2 Help: built "
+            print("[NoctisHub] World 2 Help: built "
                 .. (#flatPlatforms + #slopes) .. " platforms")
         else
-            warn("[BrainrotPolice] World 2 Help failed to build")
+            warn("[NoctisHub] World 2 Help failed to build")
             return
         end
 
@@ -643,7 +643,7 @@ return function(section, data)
                 end
 
                 if not announced then
-                    print("[BrainrotPolice] World 2 Destroy: removed " .. killed .. " objects")
+                    print("[NoctisHub] World 2 Destroy: removed " .. killed .. " objects")
                     announced = true
                 end
 
@@ -656,7 +656,7 @@ return function(section, data)
     -- macro manager (mode 1: cframe teleport, 50 fps)
     ----------------------------------------------------------------
 
-    local MACRO_FILE = "BrainrotPolice/118941584817777_macro.json"
+    local MACRO_FILE = "NoctisHub/118941584817777_macro.json"
     local macro = {}
 
     -- load a previously saved macro

@@ -3,7 +3,7 @@
 -- fired at the server and no input is automated.
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -20,7 +20,7 @@ return function(section, data)
     setdata.steps = setdata.steps or 30
     setdata.stepsize = setdata.stepsize or 0.05
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     local steps = tonumber(setdata.steps) or 30
     local stepSize = tonumber(setdata.stepsize) or 0.05
@@ -232,7 +232,7 @@ return function(section, data)
         end
 
         if not hasDrawing then
-            warn("[BrainrotPolice] this executor has no Drawing api, trajectory needs it")
+            warn("[NoctisHub] this executor has no Drawing api, trajectory needs it")
             env.BBTrajectory = false
             return
         end
@@ -255,8 +255,8 @@ return function(section, data)
             pcall(updateTrajectory)
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(trajConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(trajConn)
         end
     end)
 

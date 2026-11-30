@@ -1,7 +1,7 @@
 -- +1 speed keyboard escape
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local replicatedstorage = game:GetService("ReplicatedStorage")
@@ -24,7 +24,7 @@ return function(section, data)
     setdata.buy_uncommon = setdata.buy_uncommon ~= false
     setdata.buy_common = setdata.buy_common ~= false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     ----------------------------------------------------------------
     -- speed farm
@@ -152,8 +152,8 @@ return function(section, data)
             end
         end)
 
-        if env.BrainrotPolice and env.BrainrotPolice.track then
-            env.BrainrotPolice.track(noclipConn)
+        if env.NoctisHub and env.NoctisHub.track then
+            env.NoctisHub.track(noclipConn)
         end
     end
 
@@ -195,7 +195,7 @@ return function(section, data)
 
             -- clean out anything an earlier build may have left behind
             if root then
-                for _, n in ipairs({ "BPFly", "BPFlyGyro" }) do
+                for _, n in ipairs({ "NoctisFly", "NoctisFlyGyro" }) do
                     local old = root:FindFirstChild(n)
                     if old then old:Destroy() end
                 end
@@ -225,7 +225,7 @@ return function(section, data)
 
         if not flyBV then
             flyBV = Instance.new("BodyVelocity")
-            flyBV.Name = "BPFly"
+            flyBV.Name = "NoctisFly"
             flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
             flyBV.P = 1e4
             flyBV.Velocity = Vector3.zero
@@ -234,7 +234,7 @@ return function(section, data)
 
         if not flyBG then
             flyBG = Instance.new("BodyGyro")
-            flyBG.Name = "BPFlyGyro"
+            flyBG.Name = "NoctisFlyGyro"
             flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
             flyBG.P = 1e4
             flyBG.D = 500
@@ -366,12 +366,12 @@ return function(section, data)
         local part = tsunamiPart()
 
         if not part then
-            warn("[BrainrotPolice] Tsunami not found, skipping the wait")
+            warn("[NoctisHub] Tsunami not found, skipping the wait")
             return
         end
 
         local startedBelow = part.Position.X < TSUNAMI_X
-        print(("[BrainrotPolice] hovering, waiting for tsunami to pass x=%d (now %.1f)")
+        print(("[NoctisHub] hovering, waiting for tsunami to pass x=%d (now %.1f)")
             :format(TSUNAMI_X, part.Position.X))
 
         while keepAlive() do
@@ -381,7 +381,7 @@ return function(section, data)
 
             -- the wave despawning also counts as passed
             if not part or not part.Parent then
-                print("[BrainrotPolice] tsunami gone, continuing")
+                print("[NoctisHub] tsunami gone, continuing")
                 return
             end
 
@@ -389,7 +389,7 @@ return function(section, data)
             local nowBelow = x < TSUNAMI_X
 
             if nowBelow ~= startedBelow then
-                print(("[BrainrotPolice] tsunami passed x=%d (at %.1f)"):format(TSUNAMI_X, x))
+                print(("[NoctisHub] tsunami passed x=%d (at %.1f)"):format(TSUNAMI_X, x))
                 return
             end
 
@@ -462,7 +462,7 @@ return function(section, data)
                         -- stop flying and hand the character back to physics
                         stopFlight()
                         stopNoclip()
-                        print("[BrainrotPolice] walking section before " .. def.name)
+                        print("[NoctisHub] walking section before " .. def.name)
                     end
 
                     -- detour waypoints that lead to this block.
@@ -472,7 +472,7 @@ return function(section, data)
                         for wp, point in ipairs(def.before) do
                             if not env.KSWin then break end
 
-                            print(("[BrainrotPolice] waypoint %d/%d before %s -> %s")
+                            print(("[NoctisHub] waypoint %d/%d before %s -> %s")
                                 :format(wp, #def.before, def.name, tostring(point)))
 
                             local reached
@@ -483,7 +483,7 @@ return function(section, data)
                             end
 
                             if not reached and env.KSWin then
-                                warn("[BrainrotPolice] waypoint not reached: " .. tostring(point))
+                                warn("[NoctisHub] waypoint not reached: " .. tostring(point))
                             end
                         end
                     end
@@ -503,7 +503,7 @@ return function(section, data)
 
                             if dir.Magnitude > 0.1 then
                                 local stopShort = part.Position - dir.Unit * 20
-                                print("[BrainrotPolice] walking to 20 studs before " .. def.name)
+                                print("[NoctisHub] walking to 20 studs before " .. def.name)
                                 walkTo(Vector3.new(stopShort.X, part.Position.Y, stopShort.Z), alive)
                             end
 
@@ -515,7 +515,7 @@ return function(section, data)
                             end
                         end
 
-                        print("[BrainrotPolice] flying to " .. def.name)
+                        print("[NoctisHub] flying to " .. def.name)
 
                         -- hover 8 studs above every block on the way
                         flyTo(part.Position + Vector3.new(0, 8, 0), alive)
@@ -523,14 +523,14 @@ return function(section, data)
 
                         -- only drop on the one the user picked
                         if i == chosenWin then
-                            print("[BrainrotPolice] dropping on " .. def.name)
+                            print("[NoctisHub] dropping on " .. def.name)
                             dropOnto(part, alive)
                             if env.KSWin then
                                 startNoclip()
                             end
                         end
                     else
-                        warn("[BrainrotPolice] " .. def.name .. " not found in workspace.Structure")
+                        warn("[NoctisHub] " .. def.name .. " not found in workspace.Structure")
                     end
                 end
 
@@ -679,7 +679,7 @@ return function(section, data)
         local shopUpdate = findRemote("ShopUpdate")
 
         if not shopUpdate then
-            warn("[BrainrotPolice] ShopUpdate not found, Auto Buy cannot arm")
+            warn("[NoctisHub] ShopUpdate not found, Auto Buy cannot arm")
             env.KSBuy = false
             return
         end
@@ -689,11 +689,11 @@ return function(section, data)
                 task.spawn(onRestock)
             end)
 
-            if env.BrainrotPolice and env.BrainrotPolice.track then
-                env.BrainrotPolice.track(shopConn)
+            if env.NoctisHub and env.NoctisHub.track then
+                env.NoctisHub.track(shopConn)
             end
 
-            print("[BrainrotPolice] Auto Buy armed on " .. shopUpdate:GetFullName())
+            print("[NoctisHub] Auto Buy armed on " .. shopUpdate:GetFullName())
         elseif typeof(shopUpdate) == "table" then
             local connected = pcall(function()
                 local fn = shopUpdate.connect or shopUpdate.listen
@@ -705,9 +705,9 @@ return function(section, data)
             end)
 
             if connected then
-                print("[BrainrotPolice] Auto Buy armed on the remo listener")
+                print("[NoctisHub] Auto Buy armed on the remo listener")
             else
-                warn("[BrainrotPolice] could not connect to ShopUpdate")
+                warn("[NoctisHub] could not connect to ShopUpdate")
                 env.KSBuy = false
             end
         end

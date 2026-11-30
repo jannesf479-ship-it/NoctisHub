@@ -1,7 +1,7 @@
 -- scream for brainrots
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     getgenv().AddingSpins = false
     getgenv().AutoSleepy = false
     getgenv().AutoOg = false
@@ -11,7 +11,7 @@ return function(section, data)
     setdata.farmsleepy = setdata.farmrofarmsleepyts or false
     setdata.farmog = setdata.farmog or false
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     elements:Toggle("Add Inf Spins", section, setdata.addspins, function(v)
         setconfig("addspins", v)

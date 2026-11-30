@@ -1,1118 +1,1494 @@
-local hui = gethui or get_hidden_gui
-local getexec = identifyexecutor
-local coregui = game:GetService("CoreGui")
-local players = game:GetService("Players")
-local runservice = game:GetService("RunService")
-local lp = players.LocalPlayer
-local userinputservice = game:GetService("UserInputService")
-local httpservice = game:GetService("HttpService")
-local exservice = game:GetService("ExperienceService")
-local tweenservice = game:GetService("TweenService")
+--[[
+    NoctisHub :: ui.lua
+    A liquid-blue UI library built entirely from Roblox Instances.
 
-local ui = import("rbxassetid://75281832304062")
+    No asset ids, no imported models, no external UI libraries. Everything you
+    see here is created at runtime, which is also why the theme can be animated
+    (the background gradient slowly drifts, accents breathe).
 
-ui.Parent = hui and hui() or coregui
+    Usage (from app.lua):
+        local UI = loadstring(fetch("ui.lua"))()
+        local win = UI.new({ title = "NoctisHub", version = "1.0.0" })
+        local tab = win:Tab("Home")
+        local sec = tab:Section("Overview")
+        sec:Label("hello")
+        sec:Button("click", function() end)
+        sec:Toggle("flag", false, function(v) end)
+]]
 
-local bp = getgenv().BrainrotPolice
-local track = bp and bp.track or function(conn) return conn end
-if bp then bp.gui = ui end
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
 
--- FindFirstChild so a renamed/missing icon in the asset doesn't error out here
-local ToggleButton = ui:FindFirstChild("togglebtn")
-local MainFrame = ui.Frame
-
-local Topbar = MainFrame.TopBar
-local SectionContainers = MainFrame.sectionContainers
-local TabList = MainFrame.tablist
-
-local HideButton = Topbar.hidebtn
+local LP = Players.LocalPlayer
 
 ----------------------------------------------------------------
--- Scripts tab
---
--- The gui is a prebuilt asset with no Scripts tab, so clone an existing
--- tab button and container to inherit the exact styling.
+-- palette
 ----------------------------------------------------------------
 
-local ScriptsTabBtn, ScriptsContainer
-
-do
-    local okTab = pcall(function()
-        ScriptsTabBtn = TabList.SettingsTab:Clone()
-        ScriptsTabBtn.Name = "ScriptsTab"
-        ScriptsTabBtn.BackgroundTransparency = 1
-        ScriptsTabBtn.LayoutOrder = 90
-        ScriptsTabBtn.Parent = TabList
-
-        -- rename whatever text lives inside the cloned button
-        if ScriptsTabBtn:IsA("TextButton") and ScriptsTabBtn.Text ~= "" then
-            ScriptsTabBtn.Text = "Scripts"
-        end
-        for _, d in pairs(ScriptsTabBtn:GetDescendants()) do
-            if d:IsA("TextLabel") or d:IsA("TextButton") then
-                d.Text = "Scripts"
-            end
-        end
-    end)
-
-    local okFrame = pcall(function()
-        ScriptsContainer = SectionContainers.settingsFrame:Clone()
-        ScriptsContainer.Name = "scriptsFrame"
-        ScriptsContainer.Visible = false
-        ScriptsContainer.Position = UDim2.new(0.5, 0, 1, 0)
-        ScriptsContainer.Parent = SectionContainers
-
-        -- strip the cloned settings widgets, keep the layout objects
-        for _, child in pairs(ScriptsContainer:GetChildren()) do
-            if not child:IsA("UIListLayout")
-                and not child:IsA("UIPadding")
-                and not child:IsA("UIGridLayout")
-                and not child:IsA("UICorner")
-                and not child:IsA("UIStroke") then
-                child:Destroy()
-            end
-        end
-    end)
-
-    if not (okTab and okFrame) then
-        warn("[BrainrotPolice] could not build the Scripts tab")
-        ScriptsTabBtn, ScriptsContainer = nil, nil
-    end
-end
-
-local Sections = {
-    Home = {
-        TabBtn = TabList.HomeTab,
-        Container = SectionContainers.homeframe
-    },
-
-    Game = {
-        TabBtn = TabList.GameTab,
-        Container = SectionContainers.gameFrame
-    },
-
-    GamesList = {
-        TabBtn = TabList.GameslistTab,
-        Container = SectionContainers.gamelistFrame
-    },
-
-    Settings = {
-        TabBtn = TabList.SettingsTab,
-        Container = SectionContainers.settingsFrame
-    },
-
-    -- the credits tab is repurposed as a tools tab, the dump belongs there
-    -- and not on the unsupported game screen
-    Tools = {
-        TabBtn = TabList.CreditsTab,
-        Container = SectionContainers.creditsFrame
-    }
+local P = {
+    base = Color3.fromRGB(6, 12, 22),
+    panel = Color3.fromRGB(11, 21, 36),
+    panel2 = Color3.fromRGB(14, 27, 45),
+    card = Color3.fromRGB(18, 33, 54),
+    cardHi = Color3.fromRGB(25, 45, 71),
+    track = Color3.fromRGB(28, 48, 74),
+    line = Color3.fromRGB(44, 74, 108),
+    accent = Color3.fromRGB(72, 199, 255),
+    accent2 = Color3.fromRGB(104, 145, 255),
+    accentDeep = Color3.fromRGB(21, 68, 150),
+    text = Color3.fromRGB(233, 244, 255),
+    dim = Color3.fromRGB(139, 167, 199),
+    mute = Color3.fromRGB(92, 118, 148),
+    ok = Color3.fromRGB(74, 226, 178),
+    bad = Color3.fromRGB(255, 106, 118),
+    warn = Color3.fromRGB(255, 198, 100),
 }
 
-do
-    -- relabel the reused tab
-    local btn = TabList.CreditsTab
+local FONT = Enum.Font.Gotham
+local FONT_M = Enum.Font.GothamMedium
+local FONT_B = Enum.Font.GothamBold
+local MONO = Enum.Font.Code
 
-    if btn:IsA("TextButton") and btn.Text ~= "" then
-        btn.Text = "Tools"
-    end
+local UI = {}
+UI.palette = P
 
-    for _, d in pairs(btn:GetDescendants()) do
-        if d:IsA("TextLabel") or d:IsA("TextButton") then
-            d.Text = "Tools"
-        end
-    end
+----------------------------------------------------------------
+-- small builders
+----------------------------------------------------------------
+
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = obj
+    return c
 end
 
-if ScriptsTabBtn and ScriptsContainer then
-    Sections.Scripts = {
-        TabBtn = ScriptsTabBtn,
-        Container = ScriptsContainer
-    }
+local function stroke(obj, color, transparency, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color or P.line
+    s.Transparency = transparency or 0.4
+    s.Thickness = thickness or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+    return s
 end
 
-local CurSection
-
-for _, sect in pairs(Sections) do
-    track(sect.TabBtn.MouseEnter:Connect(function()
-        for _, stroke in pairs(sect.TabBtn:GetChildren()) do
-            if stroke.Name == "InnerShadow" then
-                stroke.Transparency = 0.95
-            end
-        end
-    end))
-
-    track(sect.TabBtn.MouseLeave:Connect(function()
-        for _, stroke in pairs(sect.TabBtn:GetChildren()) do
-            if stroke.Name == "InnerShadow" then
-                stroke.Transparency = 1
-            end
-        end
-    end))
-
-    track(sect.TabBtn.MouseButton1Click:Connect(function()
-        if CurSection == sect then return end
-
-        if CurSection then
-            CurSection.TabBtn.BackgroundTransparency = 1
-            CurSection.Container:TweenPosition(UDim2.new(0.5, 0, 1, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.2)
-        end
-
-        sect.TabBtn.BackgroundTransparency = 0
-        sect.Container:TweenPosition(UDim2.new(0.5, 0, 0, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.2)
-        sect.Container.Visible = true
-
-        CurSection = sect
-    end))
-end
-
--- generic dragger, returns a function telling you whether the last press was a drag
-local function makeDraggable(frame)
-    local dragging = false
-    local dragInput, mousePos, framePos
-    local moved = 0
-
-    track(frame.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            moved = 0
-            mousePos = input.Position
-            framePos = frame.Position
-
-            track(input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end))
-        end
-    end))
-
-    track(frame.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end))
-
-    track(userinputservice.InputChanged:Connect(function(input)
-        if input == dragInput and dragging then
-            local delta = input.Position - mousePos
-            moved = math.max(moved, math.abs(delta.X) + math.abs(delta.Y))
-            frame.Position = UDim2.new(
-                framePos.X.Scale,
-                framePos.X.Offset + delta.X,
-                framePos.Y.Scale,
-                framePos.Y.Offset + delta.Y
-            )
-        end
-    end))
-
-    return function()
-        return moved > 5
+local function gradient(obj, colors, rotation, transparencySeq)
+    local g = Instance.new("UIGradient")
+    g.Color = colors or ColorSequence.new(P.accent, P.accent2)
+    g.Rotation = rotation or 0
+    if transparencySeq then
+        g.Transparency = transparencySeq
     end
+    g.Parent = obj
+    return g
 end
 
--- the toggle icon lives in the gui asset, but it can come through off screen,
--- zero sized or stacked under another gui. build a fallback if it is missing and
--- force it somewhere visible whenever we show it.
-if not ToggleButton then
-    local fallback = Instance.new("TextButton")
-    fallback.Name = "togglebtn"
-    fallback.Size = UDim2.new(0, 90, 0, 32)
-    fallback.Position = UDim2.new(0, 20, 0, 20)
-    fallback.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-    fallback.BorderSizePixel = 0
-    fallback.Text = "Brainrot"
-    fallback.TextColor3 = Color3.fromRGB(255, 255, 255)
-    fallback.TextSize = 14
-    fallback.Font = Enum.Font.GothamBold
-    fallback.AutoButtonColor = true
-    fallback.Visible = false
-    fallback.Parent = ui
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 6)
-    corner.Parent = fallback
-
-    ToggleButton = fallback
+local function padding(obj, px, py)
+    local p = Instance.new("UIPadding")
+    local v = UDim.new(0, px or 0)
+    local y = UDim.new(0, py or px or 0)
+    p.PaddingLeft = v
+    p.PaddingRight = v
+    p.PaddingTop = y
+    p.PaddingBottom = y
+    p.Parent = obj
+    return p
 end
 
-local function showToggleIcon()
-    -- make sure the gui itself is on top of anything else the executor has open
-    pcall(function()
-        if ui:IsA("ScreenGui") then
-            ui.Enabled = true
-            ui.DisplayOrder = 9999
-            ui.ResetOnSpawn = false
-            ui.IgnoreGuiInset = true
-        end
-    end)
-
-    ToggleButton.Visible = true
-    ToggleButton.Active = true
-    ToggleButton.ZIndex = 100
-
-    -- a zero sized button is invisible even when Visible is true
-    if ToggleButton.AbsoluteSize.X < 5 or ToggleButton.AbsoluteSize.Y < 5 then
-        ToggleButton.Size = UDim2.new(0, 90, 0, 32)
-    end
-
-    -- if it sits outside the viewport, pull it back to the top left
-    local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-    if viewport then
-        local pos = ToggleButton.AbsolutePosition
-        local size = ToggleButton.AbsoluteSize
-        if pos.X + size.X < 0 or pos.Y + size.Y < 0
-            or pos.X > viewport.X - 5 or pos.Y > viewport.Y - 5 then
-            ToggleButton.AnchorPoint = Vector2.new(0, 0)
-            ToggleButton.Position = UDim2.new(0, 20, 0, 20)
-        end
-    end
+local function listLayout(obj, gap, align)
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, gap or 6)
+    l.SortOrder = Enum.SortOrder.LayoutOrder
+    l.HorizontalAlignment = align or Enum.HorizontalAlignment.Center
+    l.Parent = obj
+    return l
 end
 
-makeDraggable(MainFrame)
-local toggleWasDragged = makeDraggable(ToggleButton)
-
-track(HideButton.MouseButton1Click:Connect(function()
-    MainFrame.Visible = false
-    showToggleIcon()
-end))
-
-track(ToggleButton.MouseButton1Click:Connect(function()
-    -- ignore the click that ends a drag so moving the icon doesn't reopen the menu
-    if toggleWasDragged() then return end
-    MainFrame.Visible = true
-    ToggleButton.Visible = false
-end))
-
--- keybind fallback so the menu is never unreachable if the icon still hides
-track(userinputservice.InputBegan:Connect(function(input, processed)
-    if processed then return end
-    if input.KeyCode ~= Enum.KeyCode.RightControl then return end
-
-    if MainFrame.Visible then
-        MainFrame.Visible = false
-        showToggleIcon()
-    else
-        MainFrame.Visible = true
-        ToggleButton.Visible = false
-    end
-end))
-
-Sections.Home.Container.bugsLabel.Text = Sections.Home.Container.bugsLabel.Text:gsub("redacted", "discord.gg/vaehz")
-Sections.Home.Container.discan.Text = Sections.Home.Container.discan.Text:gsub("redacted", "discord.gg/vaehz")
-Sections.Home.Container.ythead.Text = Sections.Home.Container.ythead.Text:gsub("redacted", "YouTube")
-Sections.Home.Container.execLabel.Text = "Executor: " .. getexec()
-Sections.Home.Container.versionLabel.Text = "Version: 0.33 BETA"
-Sections.Home.Container.execLabel.Text = Sections.Home.Container.execLabel.Text .. "  |  PlaceId: " .. tostring(game.PlaceId)
-
--- copy the place id straight from the home tab
-do
-    local copyBtn = Instance.new("TextButton")
-    copyBtn.Name = "copyplaceid"
-    copyBtn.Size = UDim2.new(0, 110, 0, 22)
-    copyBtn.AnchorPoint = Vector2.new(1, 0.5)
-    copyBtn.Position = UDim2.new(1, -8, 0.5, 0)
-    copyBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
-    copyBtn.BorderSizePixel = 0
-    copyBtn.Text = "Copy PlaceId"
-    copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    copyBtn.TextSize = 12
-    copyBtn.Font = Enum.Font.GothamBold
-    copyBtn.AutoButtonColor = true
-    copyBtn.ZIndex = 10
-    copyBtn.Parent = Sections.Home.Container.execLabel
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 4)
-    corner.Parent = copyBtn
-
-    track(copyBtn.MouseButton1Click:Connect(function()
-        local ok = pcall(function()
-            setclipboard(tostring(game.PlaceId))
-        end)
-
-        copyBtn.Text = ok and "Copied!" or "No clipboard"
-        task.delay(1, function()
-            if copyBtn and copyBtn.Parent then
-                copyBtn.Text = "Copy PlaceId"
-            end
-        end)
-    end))
+local function frame(parent, size, pos, color, transparency)
+    local f = Instance.new("Frame")
+    f.Size = size or UDim2.new(1, 0, 0, 40)
+    f.Position = pos or UDim2.new(0, 0, 0, 0)
+    f.BackgroundColor3 = color or P.card
+    f.BackgroundTransparency = transparency or 0
+    f.BorderSizePixel = 0
+    f.Parent = parent
+    return f
 end
 
-
-local ok, gamePath = pcall(function()
-    return getgenv().gitfetch(getgitpath("games") .. tostring(game.PlaceId) .. ".lua")
-end)
-local gameList = httpservice:JSONDecode(getgenv().gitfetch(getgitpath("src").. "gameslist.json"))
-local elements = loadstring(getgenv().gitfetch(getgitpath("src").."elements.lua"))()
-if not ok or #gamePath == 0 or gamePath == "404: Not Found" then
-    local handledLocally = false
-
-    if getgenv().FileScripts then
-        if isfile("BrainrotPolice/"..tostring(game.PlaceId)..".lua") then
-            local gameModule = loadstring(readfile("BrainrotPolice/"..tostring(game.PlaceId)..".lua"))()
-            gameModule(Sections.Game.Container, httpservice:JSONDecode(readfile("BrainrotPolice/Config.json")))
-            handledLocally = true
-        end
-    end
-
-    if not handledLocally then
-        elements:Unsupported(Sections.Game.Container, function()
-            if CurSection then
-                CurSection.TabBtn.BackgroundTransparency = 1
-                CurSection.Container:TweenPosition(UDim2.new(0.5, 0, 1, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.2)
-            end
-
-            Sections.GamesList.TabBtn.BackgroundTransparency = 0
-            Sections.GamesList.Container:TweenPosition(UDim2.new(0.5, 0, 0, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.2)
-            Sections.GamesList.Container.Visible = true
-
-            CurSection = Sections.GamesList
-        end)
-
-    end
-else
-    local gameModule = loadstring(gamePath)()
-    gameModule(Sections.Game.Container, httpservice:JSONDecode(readfile("BrainrotPolice/Config.json")))
+local function label(parent, text, size, color, font, xAlign, yAlign)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 1, 0)
+    l.BackgroundTransparency = 1
+    l.BorderSizePixel = 0
+    l.Text = text or ""
+    l.TextSize = size or 13
+    l.TextColor3 = color or P.text
+    l.Font = font or FONT
+    l.TextXAlignment = xAlign or Enum.TextXAlignment.Left
+    l.TextYAlignment = yAlign or Enum.TextYAlignment.Center
+    l.TextTruncate = Enum.TextTruncate.AtEnd
+    l.Parent = parent
+    return l
 end
-elements:Searchbar(Sections.GamesList.Container)
-for _, g in ipairs(gameList) do
-    elements:addGame(Sections.GamesList.Container, g["game"], g["status"], function()
-        exservice:LaunchExperience({placeId = g.id})
-    end)
+
+local function tween(obj, seconds, props, style, dir)
+    local info = TweenInfo.new(
+        seconds or 0.15,
+        style or Enum.EasingStyle.Quad,
+        dir or Enum.EasingDirection.Out
+    )
+    local t = TweenService:Create(obj, info, props)
+    t:Play()
+    return t
+end
+
+local function tweenColor(obj, seconds, prop, color)
+    return tween(obj, seconds, { [prop] = color })
 end
 
 ----------------------------------------------------------------
--- tools tab
---
--- The actual work lives in src/dumper.lua, this is only the ui around it:
--- one detail dropdown, one module toggle, one button.
+-- module
 ----------------------------------------------------------------
 
-local function loadDumper()
-    local ok, mod = pcall(function()
-        return loadstring(getgenv().gitfetch(getgitpath("src").."dumper.lua"))()
-    end)
+-- every signal we hook goes through here so Destroy() can leave no trace
+local live = {}
 
-    if ok and type(mod) == "table" and mod.run then return mod end
-    return nil
+local function track(conn)
+    if conn then
+        table.insert(live, conn)
+    end
+    return conn
 end
 
-local dumper = loadDumper()
+function UI.new(opts)
+    opts = opts or {}
 
-if not dumper then
-    print("[BrainrotPolice] dumper.lua did not load, press Dump Game to retry")
+    local self = setmetatable({}, { __index = UI })
+
+    self.title = opts.title or "NoctisHub"
+    self.version = opts.version or ""
+    self.tabs = {}
+    self.conns = {}
+    self.live = live
+    self.unloaded = false
+    self.notifies = {}
+    self.size = opts.size or UDim2.new(0, 660, 0, 452)
+    self.accent = opts.accent or P.accent
+
+    self:_build()
+    return self
 end
 
-elements:Label("Dump", Sections.Tools.Container)
-
-local dumpDetail = "Standard"
-local dumpModules = false
-
-elements:Dropdown("Detail", Sections.Tools.Container, { "Standard", "Deep", "Huge" }, dumpDetail, function(v)
-    dumpDetail = v
-end)
-
-elements:Toggle("Require module tables (slower)", Sections.Tools.Container, false, function(v)
-    dumpModules = v
-end)
-
-local function lastDumpPath()
-    return "BrainrotPolice/dump_" .. tostring(game.PlaceId) .. ".txt"
+function UI:_track(conn)
+    if conn then
+        table.insert(self.conns, conn)
+        table.insert(live, conn)
+    end
+    return conn
 end
-
--- prints only the head of a dump, the full text goes to the clipboard and file
-local function printHead(text, limit)
-    local shown = 0
-
-    for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
-        shown = shown + 1
-        if shown > limit then break end
-        print(line)
-    end
-
-    return shown
-end
-
-elements:Button("Dump Game", Sections.Tools.Container, function()
-    dumper = dumper or loadDumper()
-
-    if not dumper then
-        warn("[BrainrotPolice] dumper.lua could not be loaded, check the connection and try again")
-        return
-    end
-
-    local preset = dumper.presets[dumpDetail] or dumper.presets.Standard
-
-    local ok, text, info = pcall(dumper.run, {
-        depth = preset.depth,
-        cap = preset.cap,
-        perLevel = preset.perLevel,
-        modules = dumpModules,
-        detail = dumpDetail,
-    })
-
-    if not ok then
-        warn("[BrainrotPolice] dump failed: " .. tostring(text))
-        return
-    end
-
-    local saved = pcall(function() writefile(lastDumpPath(), text) end)
-    local copied = pcall(function() setclipboard(text) end)
-
-    print(string.format("[BrainrotPolice] dump: %d lines, %d chars | %d instances | %d remotes | %d prompts | %d values | %d modules%s",
-        info.lines, info.chars, info.instances, info.remotes, info.prompts,
-        info.values, info.modules, info.truncated and " | TRUNCATED" or ""))
-    print("[BrainrotPolice] " .. (copied and "copied to clipboard" or "clipboard unavailable")
-        .. (saved and (", saved to " .. lastDumpPath()) or ", could not save the file"))
-
-    printHead(text, 80)
-    if info.lines > 80 then
-        print("[BrainrotPolice] ... " .. (info.lines - 80) .. " more lines, already copied and saved")
-    end
-end)
-
-elements:Button("Print Last Dump (first 300 lines)", Sections.Tools.Container, function()
-    local ok, text = pcall(function() return readfile(lastDumpPath()) end)
-
-    if not ok then
-        warn("[BrainrotPolice] no dump saved yet for this place")
-        return
-    end
-
-    local lineCount = 1
-    for _ in string.gmatch(text, "\n") do lineCount = lineCount + 1 end
-
-    printHead(text, 300)
-    print(string.format("[BrainrotPolice] showed 300 of %d lines, full dump in %s", lineCount, lastDumpPath()))
-end)
-
-elements:Button("Copy Last Dump", Sections.Tools.Container, function()
-    local ok, text = pcall(function() return readfile(lastDumpPath()) end)
-
-    if not ok then
-        warn("[BrainrotPolice] no dump saved yet for this place")
-        return
-    end
-
-    local copied = pcall(function() setclipboard(text) end)
-    print("[BrainrotPolice] " .. (copied and ("copied " .. #text .. " chars") or "clipboard unavailable")
-        .. " from " .. lastDumpPath())
-end)
-
--- Prints whatever the mouse is pointing at with its attributes, the fastest way
--- to find the path of a button, pad or npc without scrolling a whole dump.
-elements:Button("Copy Path Under Mouse", Sections.Tools.Container, function()
-    local target = lp:GetMouse().Target
-
-    if not target then
-        warn("[BrainrotPolice] nothing under the mouse")
-        return
-    end
-
-    local path = target:GetFullName()
-    print("[BrainrotPolice] " .. target.ClassName .. " | " .. path)
-    print("  position: " .. tostring(target.Position))
-
-    local model = target:FindFirstAncestorWhichIsA("Model")
-    if model then
-        print("  model: " .. model:GetFullName())
-    end
-
-    local ok, attrs = pcall(function() return target:GetAttributes() end)
-    if ok and next(attrs) ~= nil then
-        local keys = {}
-        for k in pairs(attrs) do keys[#keys+1] = k end
-        table.sort(keys)
-
-        local parts = {}
-        for _, k in ipairs(keys) do
-            parts[#parts+1] = k .. "=" .. tostring(attrs[k])
-        end
-
-        print("  attrs: " .. table.concat(parts, ", "))
-    end
-
-    local prompt = target:FindFirstChildOfClass("ProximityPrompt")
-    if prompt then
-        print(string.format("  prompt: action=%q object=%q hold=%.2f",
-            tostring(prompt.ActionText), tostring(prompt.ObjectText), tonumber(prompt.HoldDuration) or 0))
-    end
-
-    pcall(function() setclipboard(path .. "\n" .. tostring(target.Position)) end)
-end)
-
-local dec1 = httpservice:JSONDecode(readfile("BrainrotPolice/Config.json"))
-
-elements:Toggle("Disable 3D Rendering", Sections.Settings.Container, dec1.settings.disable_3d_rendering, function(v)
-    local dec = httpservice:JSONDecode(readfile("BrainrotPolice/Config.json"))
-    dec.settings.disable_3d_rendering = v
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(dec))
-    game:GetService("RunService"):Set3dRenderingEnabled(not v)
-end)
-
-elements:Toggle("Auto Rejoin (when kicked)", Sections.Settings.Container, dec1.settings.auto_rejoin_on_kick, function(v)
-    local dec = httpservice:JSONDecode(readfile("BrainrotPolice/Config.json"))
-    dec.settings.auto_rejoin_on_kick = v
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(dec))
-    getgenv().autorjjjj = v
-end)
 
 ----------------------------------------------------------------
--- player movement cheats
+-- window construction
 ----------------------------------------------------------------
 
-local env = getgenv()
+function UI:_build()
+    local gui =
+        (type(gethui) == "function" and (function()
+            local ok, h = pcall(gethui)
+            return ok and h or nil
+        end)()) or nil
 
-local DEFAULT_WALKSPEED = 16
-local DEFAULT_JUMPPOWER = 50
-local DEFAULT_GRAVITY = 196.2
+    local screen = Instance.new("ScreenGui")
+    screen.Name = "NoctisHub"
+    screen.ResetOnSpawn = false
+    screen.IgnoreGuiInset = true
+    screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screen.DisplayOrder = 9999
 
-local settings = dec1.settings
-local moveSpeed = tonumber(settings.fly_speed) or 50
-local walkSpeed = tonumber(settings.walk_speed) or DEFAULT_WALKSPEED
-local jumpPower = tonumber(settings.jump_power) or DEFAULT_JUMPPOWER
-
-local function saveSetting(key, value)
-    local ok, dec = pcall(function()
-        return httpservice:JSONDecode(readfile("BrainrotPolice/Config.json"))
-    end)
-    if not ok or type(dec) ~= "table" then return end
-    dec.settings = dec.settings or {}
-    dec.settings[key] = value
-    writefile("BrainrotPolice/Config.json", httpservice:JSONEncode(dec))
-end
-
-local function getChar()
-    return lp.Character
-end
-
-local function getHum()
-    local char = getChar()
-    return char and char:FindFirstChildOfClass("Humanoid")
-end
-
-local function getRoot()
-    local char = getChar()
-    return char and char:FindFirstChild("HumanoidRootPart")
-end
-
--- flight -------------------------------------------------------
-
-local flyBP, flyBG, flyConn
-
-local function stopFly()
-    if flyConn then flyConn:Disconnect() flyConn = nil end
-    if flyBP then pcall(function() flyBP:Destroy() end) flyBP = nil end
-    if flyBG then pcall(function() flyBG:Destroy() end) flyBG = nil end
-
-    local hum = getHum()
-    if hum then
-        pcall(function() hum.PlatformStand = false end)
-    end
-end
-
-local function startFly()
-    local root = getRoot()
-    if not root then return end
-
-    stopFly()
-
-    flyBP = Instance.new("BodyPosition")
-    flyBP.Name = "BPFlyPos"
-    flyBP.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-    flyBP.P = 9e4
-    flyBP.D = 1000
-    flyBP.Position = root.Position
-    flyBP.Parent = root
-
-    flyBG = Instance.new("BodyGyro")
-    flyBG.Name = "BPFlyGyro"
-    flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-    flyBG.P = 9e4
-    flyBG.CFrame = root.CFrame
-    flyBG.Parent = root
-
-    flyConn = runservice.RenderStepped:Connect(function(dt)
-        if not env.BPFly then return end
-
-        local r = getRoot()
-        local cam = workspace.CurrentCamera
-        if not r or not cam or not flyBP or not flyBG then return end
-
-        -- keep the body movers attached across respawns
-        if flyBP.Parent ~= r then
-            startFly()
-            return
-        end
-
-        local dir = Vector3.zero
-        local look = cam.CFrame.LookVector
-        local right = cam.CFrame.RightVector
-
-        if userinputservice:IsKeyDown(Enum.KeyCode.W) then dir = dir + look end
-        if userinputservice:IsKeyDown(Enum.KeyCode.S) then dir = dir - look end
-        if userinputservice:IsKeyDown(Enum.KeyCode.D) then dir = dir + right end
-        if userinputservice:IsKeyDown(Enum.KeyCode.A) then dir = dir - right end
-        if userinputservice:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
-        if userinputservice:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0, 1, 0) end
-
-        if dir.Magnitude > 0 then
-            flyBP.Position = r.Position + dir.Unit * moveSpeed * dt * 10
-        else
-            flyBP.Position = r.Position
-        end
-
-        flyBG.CFrame = cam.CFrame
-    end)
-
-    track(flyConn)
-end
-
-elements:Textbox("Fly Speed (default 50)", Sections.Settings.Container, tostring(moveSpeed), function(v)
-    local n = tonumber(v)
-    if not n or n <= 0 then return end
-    moveSpeed = n
-    saveSetting("fly_speed", n)
-end)
-
-elements:Toggle("Flight (WASD / Space / LeftCtrl)", Sections.Settings.Container, false, function(v)
-    env.BPFly = v
-
-    if v then
-        startFly()
-
-        -- rebuild the movers after a respawn
-        track(lp.CharacterAdded:Connect(function(char)
-            if not env.BPFly then return end
-            char:WaitForChild("HumanoidRootPart", 10)
-            task.wait(0.2)
-            if env.BPFly then startFly() end
-        end))
-    else
-        stopFly()
-    end
-end)
-
--- infinite jump ------------------------------------------------
-
-elements:Toggle("Infinite Jump", Sections.Settings.Container, false, function(v)
-    env.BPInfJump = v
-end)
-
-track(userinputservice.JumpRequest:Connect(function()
-    if not env.BPInfJump then return end
-    local hum = getHum()
-    if hum then
-        hum:ChangeState(Enum.HumanoidStateType.Jumping)
-    end
-end))
-
--- noclip -------------------------------------------------------
-
-local noclipConn
-
-elements:Toggle("Noclip", Sections.Settings.Container, false, function(v)
-    env.BPNoclip = v
-
-    if noclipConn then
-        noclipConn:Disconnect()
-        noclipConn = nil
-    end
-
-    if v then
-        -- reapplied every frame, so it survives respawns automatically
-        noclipConn = runservice.Stepped:Connect(function()
-            if not env.BPNoclip then return end
-            local char = getChar()
-            if not char then return end
-
-            for _, part in pairs(char:GetDescendants()) do
-                if part:IsA("BasePart") and part.CanCollide then
-                    part.CanCollide = false
-                end
-            end
-        end)
-
-        track(noclipConn)
-    else
-        local char = getChar()
-        if char then
-            for _, part in pairs(char:GetDescendants()) do
-                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                    pcall(function() part.CanCollide = true end)
-                end
-            end
-        end
-    end
-end)
-
--- walk speed / jump power --------------------------------------
-
-local function applyWalkSpeed()
-    local hum = getHum()
-    if hum then pcall(function() hum.WalkSpeed = walkSpeed end) end
-end
-
-local function applyJumpPower()
-    local hum = getHum()
-    if not hum then return end
-    pcall(function()
-        hum.UseJumpPower = true
-        hum.JumpPower = jumpPower
-    end)
-end
-
-elements:Textbox("Walk Speed (default 16)", Sections.Settings.Container, tostring(walkSpeed), function(v)
-    local n = tonumber(v)
-    if not n or n < 0 then return end
-    walkSpeed = n
-    saveSetting("walk_speed", n)
-    applyWalkSpeed()
-end)
-
-elements:Textbox("Jump Power (default 50)", Sections.Settings.Container, tostring(jumpPower), function(v)
-    local n = tonumber(v)
-    if not n or n < 0 then return end
-    jumpPower = n
-    saveSetting("jump_power", n)
-    applyJumpPower()
-end)
-
--- keep both applied through respawns
-track(lp.CharacterAdded:Connect(function(char)
-    char:WaitForChild("Humanoid", 10)
-    task.wait(0.2)
-    if walkSpeed ~= DEFAULT_WALKSPEED then applyWalkSpeed() end
-    if jumpPower ~= DEFAULT_JUMPPOWER then applyJumpPower() end
-end))
-
--- gravity ------------------------------------------------------
-
-elements:Textbox("Gravity (default 196.2, affects everyone)", Sections.Settings.Container, tostring(workspace.Gravity), function(v)
-    local n = tonumber(v)
-    if not n then return end
-    pcall(function() workspace.Gravity = n end)
-end)
-
--- rejoin -------------------------------------------------------
-
--- anti afk ------------------------------------------------------
-
-do
-    local vu = game:GetService("VirtualUser")
-    local idleConn
-
-    local function saved()
-        local ok, dec = pcall(function()
-            return httpservice:JSONDecode(readfile("BrainrotPolice/Config.json"))
-        end)
-        if ok and type(dec) == "table" and dec.settings then
-            return dec.settings.anti_afk == true
-        end
-        return false
-    end
-
-    elements:Toggle("Anti AFK", Sections.Settings.Container, saved(), function(v)
-        env.BPAntiAFK = v
-        saveSetting("anti_afk", v)
-
-        if idleConn then
-            idleConn:Disconnect()
-            idleConn = nil
-        end
-
-        if not v then return end
-
-        -- Roblox kicks after 20 minutes of no input. Idled fires at ~20 min,
-        -- so a click through VirtualUser resets the timer without moving you.
-        idleConn = lp.Idled:Connect(function()
-            if not env.BPAntiAFK then return end
-
-            pcall(function()
-                vu:CaptureController()
-                vu:ClickButton2(Vector2.new())
+    do
+        local parent = gui
+        if not parent then
+            local ok = pcall(function()
+                screen.Parent = CoreGui
             end)
-        end)
+            parent = ok and CoreGui or nil
+        end
+        if not parent then
+            parent = LP:WaitForChild("PlayerGui")
+        end
+        screen.Parent = parent
+    end
 
-        track(idleConn)
+    self.gui = screen
+
+    -- soft outer glow, gives the window a "floating glass" edge
+    local glow = frame(screen, UDim2.new(0, 0, 0, 0), UDim2.new(0.5, 0, 0.5, 0), P.accentDeep, 0.55)
+    glow.Size = UDim2.new(0, self.size.X.Offset + 28, 0, self.size.Y.Offset + 28)
+    glow.AnchorPoint = Vector2.new(0, 0)
+    glow.Position = UDim2.new(0.5, -(self.size.X.Offset / 2 + 14), 0.5, -(self.size.Y.Offset / 2 + 14))
+    glow.ZIndex = 1
+    corner(glow, 26)
+    gradient(glow, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, P.accent),
+        ColorSequenceKeypoint.new(0.5, P.accentDeep),
+        ColorSequenceKeypoint.new(1, P.accent2),
+    }), 45)
+    self.glow = glow
+
+    local win = frame(screen, self.size, UDim2.new(0.5, 0, 0.5, 0), P.panel, 0.02)
+    win.AnchorPoint = Vector2.new(0.5, 0.5)
+    win.ClipsDescendants = true
+    win.ZIndex = 2
+    corner(win, 16)
+    local winStroke = stroke(win, P.accent, 0.62, 1)
+    self.frame = win
+    self.winStroke = winStroke
+
+    local bgGrad = gradient(win, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, P.panel),
+        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(13, 28, 48)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 22, 38)),
+    }), 115)
+    self.bgGrad = bgGrad
+
+    -- top bar ----------------------------------------------------
+    local top = frame(win, UDim2.new(1, 0, 0, 46), UDim2.new(0, 0, 0, 0), P.panel2, 0.25)
+    top.ZIndex = 3
+    self.top = top
+
+    local topGrad = gradient(top, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, P.accentDeep),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 32, 54)),
+    }), 0, NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.72),
+        NumberSequenceKeypoint.new(1, 1),
+    }))
+    self.topGrad = topGrad
+
+    -- thin accent line under the bar
+    local accentLine = frame(win, UDim2.new(1, 0, 0, 1), UDim2.new(0, 0, 0, 46), P.accent, 0.35)
+    accentLine.ZIndex = 4
+    gradient(accentLine, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, P.accent),
+        ColorSequenceKeypoint.new(0.6, P.accent2),
+        ColorSequenceKeypoint.new(1, P.accent),
+    }), 0)
+    self.accentLine = accentLine
+
+    local dot = frame(top, UDim2.new(0, 8, 0, 8), UDim2.new(0, 16, 0.5, -4), P.accent, 0)
+    dot.ZIndex = 5
+    corner(dot, 4)
+    gradient(dot, ColorSequence.new(P.accent, P.accent2), 45)
+    self.dot = dot
+
+    local title = Instance.new("TextLabel")
+    title.BackgroundTransparency = 1
+    title.Position = UDim2.new(0, 32, 0, 0)
+    title.Size = UDim2.new(0, 220, 1, 0)
+    title.Font = FONT_B
+    title.Text = self.title
+    title.TextSize = 15
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.TextColor3 = P.text
+    title.ZIndex = 5
+    title.Parent = top
+    gradient(title, ColorSequence.new(P.text, Color3.fromRGB(170, 226, 255)), 0)
+    self.titleLabel = title
+
+    if self.version ~= "" then
+        local chip = frame(top, UDim2.new(0, 62, 0, 18), UDim2.new(0, 32 + 132, 0.5, -9), P.accent, 0.86)
+        chip.ZIndex = 5
+        corner(chip, 9)
+        stroke(chip, P.accent, 0.7, 1)
+        local cl = label(chip, "v" .. self.version, 10, P.accent, FONT_M, Enum.TextXAlignment.Center)
+        cl.ZIndex = 6
+        self.versionChip = chip
+    end
+
+    -- window controls
+    local function ctrl(glyph, rightOffset, color, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 26, 0, 26)
+        b.Position = UDim2.new(1, -rightOffset, 0.5, -13)
+        b.BackgroundColor3 = P.card
+        b.BackgroundTransparency = 0.55
+        b.BorderSizePixel = 0
+        b.Text = glyph
+        b.Font = FONT_B
+        b.TextSize = 15
+        b.TextColor3 = color
+        b.AutoButtonColor = false
+        b.ZIndex = 6
+        b.Parent = top
+        corner(b, 8)
+
+        b.MouseEnter:Connect(function()
+            tweenColor(b, 0.12, "BackgroundTransparency", 0.25)
+            tweenColor(b, 0.12, "TextColor3", P.text)
+        end)
+        b.MouseLeave:Connect(function()
+            tweenColor(b, 0.12, "BackgroundTransparency", 0.55)
+            tweenColor(b, 0.12, "TextColor3", color)
+        end)
+        b.MouseButton1Click:Connect(function()
+            if cb then cb() end
+        end)
+        return b
+    end
+
+    self.closeBtn = ctrl("x", 12, P.bad, function()
+        if self.onClose then
+            self.onClose()
+        else
+            self:Destroy()
+        end
+    end)
+    self.minBtn = ctrl("_", 44, P.dim, function()
+        self:Minimize()
+    end)
+
+    -- sidebar ----------------------------------------------------
+    local side = frame(win, UDim2.new(0, 156, 1, -46), UDim2.new(0, 0, 0, 46), P.base, 0.35)
+    side.ZIndex = 3
+    self.side = side
+
+    local sideLine = frame(win, UDim2.new(0, 1, 1, -46), UDim2.new(0, 156, 0, 46), P.line, 0.55)
+    sideLine.ZIndex = 4
+
+    local nav = frame(side, UDim2.new(1, -16, 1, -84), UDim2.new(0, 8, 0, 10), P.base, 1)
+    nav.ZIndex = 4
+    listLayout(nav, 4)
+    self.nav = nav
+
+    local footer = frame(side, UDim2.new(1, -16, 0, 62), UDim2.new(0, 8, 1, -72), P.base, 1)
+    footer.ZIndex = 4
+    self.footer = footer
+
+    -- content ----------------------------------------------------
+    local content = frame(win, UDim2.new(1, -157, 1, -47), UDim2.new(0, 157, 0, 47), P.panel, 1)
+    content.ZIndex = 3
+    self.content = content
+
+    -- overlay for dropdowns / popups
+    local overlay = frame(screen, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), P.base, 1)
+    overlay.BackgroundTransparency = 1
+    overlay.ZIndex = 40
+    overlay.Visible = true
+    self.overlay = overlay
+
+    -- minimized pill (no image icon: just a glass bar with the name)
+    local pill = frame(screen, UDim2.new(0, 168, 0, 38), UDim2.new(0.5, -84, 0, 60), P.panel2, 0)
+    pill.Visible = false
+    pill.ZIndex = 30
+    corner(pill, 19)
+    stroke(pill, P.accent, 0.45, 1)
+    gradient(pill, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, P.accentDeep),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 36, 60)),
+    }), 20, NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.35),
+        NumberSequenceKeypoint.new(1, 0.85),
+    }))
+    self.pill = pill
+
+    local pillDot = frame(pill, UDim2.new(0, 8, 0, 8), UDim2.new(0, 14, 0.5, -4), P.accent, 0)
+    pillDot.ZIndex = 31
+    corner(pillDot, 4)
+    self.pillDot = pillDot
+
+    local pillText = Instance.new("TextButton")
+    pillText.BackgroundTransparency = 1
+    pillText.Position = UDim2.new(0, 30, 0, 0)
+    pillText.Size = UDim2.new(1, -36, 1, 0)
+    pillText.Font = FONT_B
+    pillText.Text = self.title
+    pillText.TextSize = 13
+    pillText.TextXAlignment = Enum.TextXAlignment.Left
+    pillText.TextColor3 = P.text
+    pillText.ZIndex = 31
+    pillText.Parent = pill
+    pillText.MouseButton1Click:Connect(function()
+        self:Restore()
+    end)
+
+    -- notifications ----------------------------------------------
+    local notes = frame(screen, UDim2.new(0, 300, 0, 420), UDim2.new(1, -316, 1, -440), P.base, 1)
+    notes.BackgroundTransparency = 1
+    notes.ZIndex = 60
+    notes.Visible = true
+    local notesLayout = Instance.new("UIListLayout")
+    notesLayout.Padding = UDim.new(0, 6)
+    notesLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    notesLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+    notesLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+    notesLayout.Parent = notes
+    self.notes = notes
+
+    -- dragging ---------------------------------------------------
+    self:_makeDraggable(win, top)
+    self:_makeDraggable(pill, pill)
+
+    -- open animation ---------------------------------------------
+    self.targetSize = self.size
+    win.Size = UDim2.new(0, self.size.X.Offset - 26, 0, self.size.Y.Offset - 26)
+    win.BackgroundTransparency = 0.6
+    tween(win, 0.28, { Size = self.size, BackgroundTransparency = 0.02 }, Enum.EasingStyle.Quint)
+    tween(glow, 0.28, { BackgroundTransparency = 0.55 }, Enum.EasingStyle.Quint)
+
+    -- liquid drift ------------------------------------------------
+    self:_animate()
+
+    -- toggle keybind (RightShift by default, app can change it)
+    self.toggleKey = Enum.KeyCode.RightShift
+    self:_bindToggle()
+end
+
+-- slow gradient drift + breathing accent: the "liquid" in liquid blue
+function UI:_animate()
+    local t = 0
+    local conn = RunService.RenderStepped:Connect(function(dt)
+        if self.unloaded then return end
+        t = t + dt
+
+        local drift = (math.sin(t * 0.35) * 0.5 + 0.5)
+        if self.bgGrad then self.bgGrad.Rotation = 100 + drift * 60 end
+        if self.topGrad then self.topGrad.Rotation = -20 + drift * 40 end
+
+        local pulse = 0.5 + 0.5 * math.sin(t * 1.6)
+        if self.dot then self.dot.BackgroundTransparency = 0.15 + pulse * 0.35 end
+        if self.glow then
+            self.glow.BackgroundTransparency = 0.62 - pulse * 0.08
+            -- the halo is a sibling of the window so it never gets clipped
+            local parentAbs = self.glow.Parent and self.glow.Parent.AbsolutePosition or Vector2.new(0, 0)
+            local abs = self.frame.AbsolutePosition
+            self.glow.Position = UDim2.new(0, abs.X - parentAbs.X - 14, 0, abs.Y - parentAbs.Y - 14)
+        end
+        if self.pillDot and self.pill.Visible then
+            self.pillDot.BackgroundTransparency = 0.15 + pulse * 0.3
+        end
+    end)
+    self:_track(conn)
+end
+
+function UI:_makeDraggable(target, handle)
+    local dragging = false
+    local startMouse, startX, startY
+    local viewport = function()
+        local cam = workspace.CurrentCamera
+        return cam and cam.ViewportSize or Vector2.new(1280, 720)
+    end
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+        local parentAbs = target.Parent and target.Parent.AbsolutePosition or Vector2.new(0, 0)
+        local abs = target.AbsolutePosition
+
+        -- switch to top-left anchoring once, so mouse deltas map 1:1
+        target.AnchorPoint = Vector2.new(0, 0)
+        target.Position = UDim2.new(0, abs.X - parentAbs.X, 0, abs.Y - parentAbs.Y)
+        if target == self.frame then
+            self.dragAnchor = true
+        end
+
+        dragging = true
+        startMouse = input.Position
+        startX = abs.X - parentAbs.X
+        startY = abs.Y - parentAbs.Y
+    end)
+
+    local moved = UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+        local vp = viewport()
+        local delta = input.Position - startMouse
+        local w, h = target.AbsoluteSize.X, target.AbsoluteSize.Y
+
+        local x = math.clamp(startX + delta.X, -w + 80, vp.X - 80)
+        local y = math.clamp(startY + delta.Y, -4, vp.Y - 44)
+
+        target.Position = UDim2.new(0, x, 0, y)
+    end)
+
+    local ended = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    self:_track(moved)
+    self:_track(ended)
+end
+
+-- run a widget callback on a tracked thread, so unload can stop loops
+function UI:run(fn, ...)
+    local args = { ... }
+    local noctis = type(getgenv) == "function" and getgenv().NoctisHub or nil
+
+    local function call()
+        local ok, err = pcall(fn, table.unpack(args))
+        if not ok then
+            warn("[NoctisHub] " .. tostring(err))
+            pcall(function() self:Notify("Error", tostring(err), "error") end)
+        end
+    end
+
+    if noctis and type(noctis.spawn) == "function" then
+        return noctis.spawn(call)
+    end
+
+    return task.spawn(call)
+end
+
+function UI:_bindToggle()
+    local conn = UserInputService.InputBegan:Connect(function(input, typing)
+        if typing then return end
+        if self.toggleKey and input.KeyCode == self.toggleKey then
+            self:Toggle()
+        end
+    end)
+    self:_track(conn)
+end
+
+function UI:SetToggleKey(keyCode)
+    self.toggleKey = keyCode
+end
+
+----------------------------------------------------------------
+-- visibility
+----------------------------------------------------------------
+
+function UI:SetVisible(on)
+    self.frame.Visible = on
+    self.glow.Visible = on
+end
+
+function UI:Toggle()
+    if self.pill.Visible then
+        self:Restore()
+    else
+        self:Minimize()
+    end
+end
+
+function UI:Minimize()
+    if self.unloaded then return end
+    self.frame.Visible = false
+    self.glow.Visible = false
+    self.pill.Visible = true
+    self.pill.Size = UDim2.new(0, 20, 0, 38)
+    tween(self.pill, 0.22, { Size = UDim2.new(0, 168, 0, 38) }, Enum.EasingStyle.Back)
+    self.minimized = true
+end
+
+function UI:Restore()
+    if self.unloaded then return end
+    self.pill.Visible = false
+    self.frame.Visible = true
+    self.glow.Visible = true
+    self.minimized = false
+end
+
+----------------------------------------------------------------
+-- notifications
+----------------------------------------------------------------
+
+function UI:Notify(title, text, kind)
+    if self.unloaded then return end
+
+    kind = kind or "info"
+    local color = kind == "error" and P.bad or (kind == "success" and P.ok or (kind == "warn" and P.warn or P.accent))
+
+    local card = frame(self.notes, UDim2.new(1, 0, 0, 58), UDim2.new(0, 0, 0, 0), P.card, 0.06)
+    card.ZIndex = 61
+    corner(card, 10)
+    local cardStroke = stroke(card, color, 0.5, 1)
+
+    local barLeft = frame(card, UDim2.new(0, 3, 1, -14), UDim2.new(0, 0, 0, 7), color, 0)
+    barLeft.ZIndex = 62
+    corner(barLeft, 2)
+
+    local t = Instance.new("TextLabel")
+    t.BackgroundTransparency = 1
+    t.Position = UDim2.new(0, 12, 0, 8)
+    t.Size = UDim2.new(1, -24, 0, 16)
+    t.Font = FONT_B
+    t.TextSize = 12
+    t.TextColor3 = color
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.TextTruncate = Enum.TextTruncate.AtEnd
+    t.Text = tostring(title or "Notice")
+    t.ZIndex = 62
+    t.Parent = card
+
+    local d = Instance.new("TextLabel")
+    d.BackgroundTransparency = 1
+    d.Position = UDim2.new(0, 12, 0, 26)
+    d.Size = UDim2.new(1, -24, 0, 26)
+    d.Font = FONT
+    d.TextSize = 11
+    d.TextColor3 = P.dim
+    d.TextWrapped = true
+    d.TextYAlignment = Enum.TextYAlignment.Top
+    d.TextXAlignment = Enum.TextXAlignment.Left
+    d.Text = tostring(text or "")
+    d.ZIndex = 62
+    d.Parent = card
+
+    card.LayoutOrder = #self.notifies + 1
+    table.insert(self.notifies, card)
+
+    card.BackgroundTransparency = 1
+    tween(card, 0.22, { BackgroundTransparency = 0.06 })
+
+    task.delay(4.5, function()
+        if card and card.Parent then
+            tween(card, 0.25, { BackgroundTransparency = 1 })
+            tween(cardStroke, 0.25, { Transparency = 1 })
+            tween(t, 0.2, { TextTransparency = 1 })
+            tween(d, 0.2, { TextTransparency = 1 })
+            task.delay(0.3, function()
+                if card then card:Destroy() end
+            end)
+        end
+    end)
+
+    return card
+end
+
+----------------------------------------------------------------
+-- tabs
+----------------------------------------------------------------
+
+local Tab = {}
+
+function UI:Tab(name)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 32)
+    btn.BackgroundColor3 = P.card
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.ZIndex = 5
+    btn.Parent = self.nav
+    corner(btn, 8)
+
+    local bar = frame(btn, UDim2.new(0, 3, 0, 0), UDim2.new(0, 0, 0.5, 0), P.accent, 0)
+    bar.AnchorPoint = Vector2.new(0, 0.5)
+    bar.ZIndex = 7
+    corner(bar, 2)
+    gradient(bar, ColorSequence.new(P.accent, P.accent2), 90)
+
+    local t = label(btn, name, 13, P.dim, FONT_M, Enum.TextXAlignment.Left)
+    t.Position = UDim2.new(0, 14, 0, 0)
+    t.Size = UDim2.new(1, -22, 1, 0)
+    t.ZIndex = 6
+
+    local page = frame(self.content, UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), P.panel, 1)
+    page.Visible = false
+    page.ZIndex = 3
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, 0, 1, 0)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 3
+    scroll.ScrollBarImageColor3 = P.accent
+    scroll.ScrollBarImageTransparency = 0.4
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+    scroll.ZIndex = 3
+    scroll.Parent = page
+    padding(scroll, 12, 12)
+    listLayout(scroll, 8, Enum.HorizontalAlignment.Left)
+
+    local tab = {
+        name = name,
+        win = self,
+        button = btn,
+        bar = bar,
+        label = t,
+        page = page,
+        scroll = scroll,
+        sections = {},
+        order = #self.tabs + 1,
+    }
+
+    btn.LayoutOrder = tab.order
+
+    btn.MouseEnter:Connect(function()
+        if self.activeTab ~= tab then
+            tween(btn, 0.12, { BackgroundTransparency = 0.85 })
+            tweenColor(t, 0.12, "TextColor3", P.text)
+        end
+    end)
+    btn.MouseLeave:Connect(function()
+        if self.activeTab ~= tab then
+            tween(btn, 0.12, { BackgroundTransparency = 1 })
+            tweenColor(t, 0.12, "TextColor3", P.dim)
+        end
+    end)
+    btn.MouseButton1Click:Connect(function()
+        self:Select(tab)
+    end)
+
+    table.insert(self.tabs, tab)
+
+    setmetatable(tab, { __index = Tab })
+
+    if #self.tabs == 1 then
+        self:Select(tab)
+    end
+
+    return tab
+end
+
+function Tab:Section(title)
+    return UI:Section(self, title)
+end
+
+function UI:Select(tab)
+    if not tab or self.unloaded then return end
+    self.activeTab = tab
+
+    for _, other in ipairs(self.tabs) do
+        local on = other == tab
+        other.page.Visible = on
+        tween(other.button, 0.15, { BackgroundTransparency = on and 0.78 or 1 })
+        tweenColor(other.label, 0.15, "TextColor3", on and P.text or P.dim)
+        tween(other.bar, 0.18, { Size = UDim2.new(0, 3, 0, on and 16 or 0) })
+    end
+
+    tab.scroll.CanvasPosition = Vector2.new(0, 0)
+end
+
+----------------------------------------------------------------
+-- sections + widgets
+----------------------------------------------------------------
+
+local Section = {}
+Section.__index = Section
+
+function UI:Section(tab, title)
+    local sec = setmetatable({ tab = tab, widgets = {}, order = #tab.sections + 1 }, Section)
+    table.insert(tab.sections, sec)
+
+    local card = frame(tab.scroll, UDim2.new(1, 0, 0, 0), UDim2.new(0, 0, 0, 0), P.card, 0.72)
+    card.ZIndex = 4
+    corner(card, 12)
+    stroke(card, P.line, 0.6, 1)
+    card.LayoutOrder = sec.order
+
+    local head = frame(card, UDim2.new(1, -20, 0, 24), UDim2.new(0, 10, 0, 8), P.card, 1)
+    head.ZIndex = 5
+    local titleLabel = label(head, string.upper(tostring(title or "Section")), 11, P.accent, FONT_B)
+    titleLabel.ZIndex = 6
+
+    local rule = frame(head, UDim2.new(1, 0, 0, 1), UDim2.new(0, 0, 1, -1), P.line, 0.62)
+    rule.ZIndex = 6
+
+    local body = frame(card, UDim2.new(1, -20, 0, 0), UDim2.new(0, 10, 0, 34), P.card, 1)
+    body.ZIndex = 5
+    listLayout(body, 6, Enum.HorizontalAlignment.Left)
+    body.AutomaticSize = Enum.AutomaticSize.Y
+    self:_grow(card, body, 44)
+
+    sec.card = card
+    sec.body = body
+    sec.titleLabel = titleLabel
+    return sec
+end
+
+-- keep the section card exactly as tall as its rows
+function UI:_grow(card, body, offsetY)
+    task.defer(function()
+        local function resize()
+            local h = body.AbsoluteSize.Y
+            if h > 0 then
+                card.Size = UDim2.new(1, 0, 0, h + (offsetY or 44))
+            end
+        end
+        resize()
+        local conn = body:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+        table.insert(live, conn)
     end)
 end
 
-elements:Button("Rejoin Server", Sections.Settings.Container, function()
-    local teleportservice = game:GetService("TeleportService")
+-- wrap a bare frame as a section, for modules that pass the old style parent
+function UI.MountSection(parent)
+    local sec = setmetatable({ body = parent, widgets = {}, tab = nil }, Section)
+    return sec
+end
 
-    if #players:GetPlayers() <= 1 then
-        -- last player in the server, a plain teleport would land us right back
-        pcall(function()
-            teleportservice:Teleport(game.PlaceId, lp)
-        end)
-    else
-        pcall(function()
-            teleportservice:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
-        end)
+-- route a widget callback through the window's tracked runner, so a loop a
+-- module starts inside a toggle dies with the unload button
+function Section:_cb(fn, ...)
+    if not fn then return end
+    local args = table.pack(...)
+    local win = self.tab and self.tab.win
+    if win and type(win.run) == "function" then
+        return win:run(function() fn(table.unpack(args, 1, args.n)) end)
     end
-end)
+    local ok, err = pcall(fn, table.unpack(args, 1, args.n))
+    if not ok then warn("[NoctisHub] widget error: " .. tostring(err)) end
+end
 
-----------------------------------------------------------------
--- Scripts tab contents
---
--- Scripts live as .lua files in BrainrotPolice/Scripts. Each one gets a
--- run button and an auto execute toggle. Auto execute state is kept in
--- BrainrotPolice/Scripts/_autoexec.json so it survives rejoins.
-----------------------------------------------------------------
+function Section:_add(row)
+    row.LayoutOrder = #self.widgets + 1
+    table.insert(self.widgets, row)
+    return row
+end
 
-if Sections.Scripts then
-    local SCRIPT_DIR = "BrainrotPolice/Scripts"
-    local AUTO_FILE = SCRIPT_DIR .. "/_autoexec.json"
+-- plain text ------------------------------------------------
+function Section:Label(text, opts)
+    opts = opts or {}
+    local row = frame(self.body, UDim2.new(1, 0, 0, 20), UDim2.new(0, 0, 0, 0), P.card, 1)
+    self:_add(row)
 
-    if not isfolder(SCRIPT_DIR) then
-        pcall(function() makefolder(SCRIPT_DIR) end)
+    local l = label(row, tostring(text), opts.size or 12, opts.color or P.dim, opts.font or FONT)
+    l.TextWrapped = opts.wrap ~= false
+    l.ZIndex = 6
+    return row
+end
+
+-- big headline with gradient text
+function Section:Headline(text, sub)
+    local row = frame(self.body, UDim2.new(1, 0, 0, sub and 54 or 34), UDim2.new(0, 0, 0, 0), P.card, 1)
+    self:_add(row)
+
+    local t = label(row, tostring(text), 22, P.text, FONT_B)
+    t.Size = UDim2.new(1, 0, 0, sub and 30 or 34)
+    t.ZIndex = 6
+    gradient(t, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(196, 236, 255)),
+        ColorSequenceKeypoint.new(0.5, P.accent),
+        ColorSequenceKeypoint.new(1, P.accent2),
+    }), 0)
+
+    if sub then
+        local s = label(row, tostring(sub), 11, P.dim, FONT)
+        s.Position = UDim2.new(0, 0, 0, 30)
+        s.Size = UDim2.new(1, 0, 0, 16)
+        s.ZIndex = 6
+    end
+    return row
+end
+
+-- button ----------------------------------------------------
+function Section:Button(text, cb, opts)
+    opts = opts or {}
+    local height = opts.small and 32 or 36
+
+    local row = Instance.new("TextButton")
+    row.Size = UDim2.new(1, 0, 0, height)
+    row.BackgroundColor3 = P.cardHi
+    row.BackgroundTransparency = 0.45
+    row.BorderSizePixel = 0
+    row.Text = ""
+    row.AutoButtonColor = false
+    row.ZIndex = 5
+    row.Parent = self.body
+    corner(row, 9)
+    local s = stroke(row, P.line, 0.55, 1)
+    self:_add(row)
+
+    local accentBar = frame(row, UDim2.new(0, 2, 1, -16), UDim2.new(0, 0, 0, 8), P.accent, 0.15)
+    accentBar.ZIndex = 6
+    corner(accentBar, 1)
+    gradient(accentBar, ColorSequence.new(P.accent, P.accent2), 90)
+
+    local t = label(row, tostring(text), 12, P.text, FONT_M)
+    t.Position = UDim2.new(0, 12, 0, 0)
+    t.Size = UDim2.new(1, -40, 1, 0)
+    t.ZIndex = 6
+
+    local chevron = label(row, ">", 13, P.mute, FONT_B, Enum.TextXAlignment.Right)
+    chevron.Position = UDim2.new(0, 0, 0, 0)
+    chevron.Size = UDim2.new(1, -12, 1, 0)
+    chevron.ZIndex = 6
+
+    local function enter()
+        tween(row, 0.12, { BackgroundTransparency = 0.2 })
+        tween(s, 0.12, { Transparency = 0.25, Color = opts.danger and P.bad or P.accent })
+        tweenColor(t, 0.12, "TextColor3", opts.danger and P.bad or (opts.color or P.text))
+        tween(chevron, 0.12, { Position = UDim2.new(0, 4, 0, 0) })
     end
 
-    local function loadAuto()
-        local ok, dec = pcall(function()
-            if isfile(AUTO_FILE) then
-                return httpservice:JSONDecode(readfile(AUTO_FILE))
-            end
-        end)
-        if ok and type(dec) == "table" then return dec end
-        return {}
+    local function leave()
+        tween(row, 0.12, { BackgroundTransparency = 0.45 })
+        tween(s, 0.12, { Transparency = 0.55, Color = P.line })
+        tweenColor(t, 0.12, "TextColor3", opts.color or P.text)
+        tween(chevron, 0.12, { Position = UDim2.new(0, 0, 0, 0) })
     end
 
-    local function saveAuto(tbl)
-        pcall(function()
-            writefile(AUTO_FILE, httpservice:JSONEncode(tbl))
-        end)
-    end
+    row.MouseEnter:Connect(enter)
+    row.MouseLeave:Connect(leave)
 
-    local autoExec = loadAuto()
-
-    local function listScripts()
-        local out = {}
-
-        local ok, files = pcall(function()
-            return listfiles(SCRIPT_DIR)
+    row.MouseButton1Click:Connect(function()
+        -- ripple
+        local ripple = frame(row, UDim2.new(0, 10, 0, 10), UDim2.new(0.5, -5, 0.5, -5), P.accent, 0.4)
+        ripple.ZIndex = 7
+        corner(ripple, 5)
+        tween(ripple, 0.4, { Size = UDim2.new(1, 40, 1, 40), BackgroundTransparency = 1 })
+        task.delay(0.42, function()
+            if ripple then ripple:Destroy() end
         end)
 
-        if not ok or type(files) ~= "table" then return out end
-
-        for _, path in ipairs(files) do
-            -- only .lua, skip the autoexec bookkeeping file
-            if string.sub(path, -4) == ".lua" then
-                local name = string.match(path, "[^/\\]+$") or path
-                out[#out + 1] = { path = path, name = name }
+        if cb then
+            if self.tab and self.tab.win and self.tab.win.run then
+                self.tab.win:run(cb)
+            else
+                local ok, err = pcall(cb)
+                if not ok then warn("[NoctisHub] button error: " .. tostring(err)) end
             end
         end
+    end)
 
-        table.sort(out, function(a, b) return a.name < b.name end)
+    return row
+end
+
+-- toggle ----------------------------------------------------
+function Section:Toggle(text, default, cb)
+    local row = frame(self.body, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 0, 0), P.card, 1)
+    row.ZIndex = 5
+    self:_add(row)
+
+    local click = Instance.new("TextButton")
+    click.Size = UDim2.new(1, 0, 1, 0)
+    click.BackgroundTransparency = 1
+    click.Text = ""
+    click.ZIndex = 8
+    click.Parent = row
+
+    local t = label(row, tostring(text), 12, P.text, FONT)
+    t.Position = UDim2.new(0, 2, 0, 0)
+    t.Size = UDim2.new(1, -56, 1, 0)
+    t.ZIndex = 6
+
+    local trackFrame = frame(row, UDim2.new(0, 38, 0, 20), UDim2.new(1, -40, 0.5, -10), P.track, 0.15)
+    trackFrame.ZIndex = 6
+    corner(trackFrame, 10)
+    stroke(trackFrame, P.line, 0.5, 1)
+
+    local knob = frame(trackFrame, UDim2.new(0, 14, 0, 14), UDim2.new(0, 3, 0.5, -7), Color3.fromRGB(190, 205, 224), 0)
+    knob.ZIndex = 7
+    corner(knob, 7)
+
+    local state = default and true or false
+
+    local function paint(animate)
+        local secs = animate and 0.16 or 0
+        if state then
+            tween(trackFrame, secs, { BackgroundTransparency = 0.05 })
+            tweenColor(trackFrame, secs, "BackgroundColor3", P.accent)
+            tween(knob, secs, { Position = UDim2.new(1, -17, 0.5, -7), BackgroundColor3 = Color3.fromRGB(255, 255, 255) })
+            if t then tweenColor(t, secs, "TextColor3", Color3.fromRGB(214, 240, 255)) end
+        else
+            tween(trackFrame, secs, { BackgroundTransparency = 0.15 })
+            tweenColor(trackFrame, secs, "BackgroundColor3", P.track)
+            tween(knob, secs, { Position = UDim2.new(0, 3, 0.5, -7), BackgroundColor3 = Color3.fromRGB(190, 205, 224) })
+            if t then tweenColor(t, secs, "TextColor3", P.text) end
+        end
+    end
+
+    paint(false)
+
+    local self_ = self
+    local handle = { Text = t, Row = row }
+
+    function handle:Get()
+        return state
+    end
+
+    function handle:Set(v)
+        state = v and true or false
+        paint(true)
+        self_:_cb(cb, state)
+    end
+
+    click.MouseButton1Click:Connect(function()
+        handle:Set(not state)
+    end)
+
+    -- let modules start their loops the way the old api did
+    task.defer(function()
+        self:_cb(cb, state)
+    end)
+
+    return handle
+end
+
+-- slider ----------------------------------------------------
+function Section:Slider(text, min, max, default, cb)
+    min = tonumber(min) or 0
+    max = tonumber(max) or 100
+    if max <= min then max = min + 1 end
+    local value = math.clamp(tonumber(default) or min, min, max)
+    local step = (max - min) / 100
+
+    local row = frame(self.body, UDim2.new(1, 0, 0, 50), UDim2.new(0, 0, 0, 0), P.card, 1)
+    row.ZIndex = 5
+    self:_add(row)
+
+    local head = frame(row, UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0, 0), P.card, 1)
+    head.ZIndex = 6
+    local t = label(head, tostring(text), 12, P.text, FONT)
+    t.Size = UDim2.new(1, -60, 1, 0)
+    t.ZIndex = 7
+    local val = label(head, "", 12, P.accent, FONT_M, Enum.TextXAlignment.Right)
+    val.ZIndex = 7
+
+    local trackFrame = frame(row, UDim2.new(1, -4, 0, 6), UDim2.new(0, 2, 0, 34), P.track, 0.15)
+    trackFrame.ZIndex = 6
+    corner(trackFrame, 3)
+
+    local fill = frame(trackFrame, UDim2.new(0, 0, 1, 0), UDim2.new(0, 0, 0, 0), P.accent, 0)
+    fill.ZIndex = 7
+    corner(fill, 3)
+    gradient(fill, ColorSequence.new(P.accent, P.accent2), 0)
+
+    local knob = frame(trackFrame, UDim2.new(0, 12, 0, 12), UDim2.new(0, 0, 0.5, -6), Color3.fromRGB(255, 255, 255), 0)
+    knob.ZIndex = 8
+    corner(knob, 6)
+    local kstroke = stroke(knob, P.accent, 0.1, 2)
+
+    local hit = Instance.new("TextButton")
+    hit.Size = UDim2.new(1, 0, 1, 0)
+    hit.BackgroundTransparency = 1
+    hit.Text = ""
+    hit.ZIndex = 9
+    hit.Parent = row
+
+    local decimals = (max - min) <= 10 and 2 or 0
+    local function fmt(v)
+        if decimals == 0 then
+            return string.format("%d", math.floor(v + 0.5))
+        end
+        return string.format("%." .. decimals .. "f", v)
+    end
+
+    local function paint()
+        local alpha = (value - min) / (max - min)
+        fill.Size = UDim2.new(alpha, 0, 1, 0)
+        knob.Position = UDim2.new(alpha, -6, 0.5, -6)
+        val.Text = fmt(value)
+    end
+
+    paint()
+
+    local dragging = false
+
+    local function fromX(x)
+        local abs = trackFrame.AbsolutePosition.X
+        local width = math.max(trackFrame.AbsoluteSize.X, 1)
+        local alpha = math.clamp((x - abs) / width, 0, 1)
+        local raw = min + alpha * (max - min)
+        value = math.clamp(math.floor(raw / step + 0.5) * step, min, max)
+        paint()
+    end
+
+    hit.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            fromX(input.Position.X)
+        end
+    end)
+
+    local moved = UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            fromX(input.Position.X)
+        end
+    end)
+
+    local ended = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            if dragging then
+                dragging = false
+                self:_cb(cb, value)
+            end
+        end
+    end)
+
+    table.insert(live, moved)
+    table.insert(live, ended)
+
+    local self_ = self
+    local handle = { Row = row }
+    function handle:Get() return value end
+    function handle:Set(v)
+        value = math.clamp(tonumber(v) or value, min, max)
+        paint()
+        self_:_cb(cb, value)
+    end
+
+    return handle
+end
+
+-- textbox ---------------------------------------------------
+function Section:Textbox(text, default, placeholder, cb)
+    -- old signature was (text, parent, default, cb); accept both shapes
+    if type(default) == "function" and cb == nil then
+        cb = default
+        default = ""
+    end
+    if type(placeholder) == "function" then
+        cb = placeholder
+        placeholder = ""
+    end
+
+    local row = frame(self.body, UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 0, 0), P.card, 1)
+    row.ZIndex = 5
+    self:_add(row)
+
+    local t = label(row, tostring(text), 11, P.dim, FONT)
+    t.Size = UDim2.new(1, 0, 0, 16)
+    t.Position = UDim2.new(0, 2, 0, 0)
+    t.ZIndex = 7
+
+    local field = frame(row, UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 0, 20), P.base, 0.35)
+    field.ZIndex = 6
+    corner(field, 8)
+    local fs = stroke(field, P.line, 0.5, 1)
+
+    local box = Instance.new("TextBox")
+    box.BackgroundTransparency = 1
+    box.BorderSizePixel = 0
+    box.Position = UDim2.new(0, 8, 0, 0)
+    box.Size = UDim2.new(1, -16, 1, 0)
+    box.Font = FONT
+    box.TextSize = 12
+    box.TextColor3 = P.text
+    box.PlaceholderText = placeholder ~= "" and placeholder or "..."
+    box.PlaceholderColor3 = P.mute
+    box.Text = default ~= nil and tostring(default) or ""
+    box.ClearTextOnFocus = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.ZIndex = 7
+    box.Parent = field
+
+    box.Focused:Connect(function()
+        tween(fs, 0.12, { Transparency = 0.1, Color = P.accent })
+        tween(field, 0.12, { BackgroundTransparency = 0.15 })
+    end)
+
+    box.FocusLost:Connect(function()
+        tween(fs, 0.12, { Transparency = 0.5, Color = P.line })
+        tween(field, 0.12, { BackgroundTransparency = 0.35 })
+        self:_cb(cb, box.Text)
+    end)
+
+    return box
+end
+
+-- dropdown --------------------------------------------------
+function Section:Dropdown(text, options, default, cb, multi)
+    options = options or {}
+
+    local selected = {}
+    if multi then
+        for _, v in ipairs(type(default) == "table" and default or {}) do
+            selected[tostring(v)] = true
+        end
+    elseif default ~= nil then
+        selected[tostring(default)] = true
+    end
+
+    local row = frame(self.body, UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 0, 0), P.cardHi, 0.5)
+    row.ZIndex = 5
+    self:_add(row)
+    corner(row, 9)
+    local rs = stroke(row, P.line, 0.55, 1)
+
+    local t = label(row, tostring(text), 12, P.text, FONT)
+    t.Position = UDim2.new(0, 12, 0, 0)
+    t.Size = UDim2.new(1, -60, 1, 0)
+    t.ZIndex = 7
+
+    local valueLabel = label(row, "", 11, P.accent, FONT_M, Enum.TextXAlignment.Right)
+    valueLabel.Position = UDim2.new(0, 0, 0, 0)
+    valueLabel.Size = UDim2.new(1, -26, 1, 0)
+    valueLabel.ZIndex = 7
+
+    local chevron = label(row, "v", 11, P.mute, FONT_B, Enum.TextXAlignment.Right)
+    chevron.Size = UDim2.new(1, -10, 1, 0)
+    chevron.ZIndex = 7
+
+    local function chosen()
+        local out = {}
+        for _, opt in ipairs(options) do
+            if selected[tostring(opt)] then
+                out[#out + 1] = opt
+            end
+        end
         return out
     end
 
-    local function runScript(entry)
-        local ok, src = pcall(function()
-            return readfile(entry.path)
-        end)
+    local popup, popupScroll
 
-        if not ok or not src then
-            warn("[BrainrotPolice] could not read " .. entry.name)
-            return false
-        end
-
-        local fn, err = loadstring(src, entry.name)
-
-        if not fn then
-            warn("[BrainrotPolice] " .. entry.name .. " failed to compile: " .. tostring(err))
-            return false
-        end
-
-        local ranOk, runErr = pcall(fn)
-
-        if ranOk then
-            print("[BrainrotPolice] ran " .. entry.name)
-        else
-            warn("[BrainrotPolice] " .. entry.name .. " error: " .. tostring(runErr))
-        end
-
-        return ranOk
-    end
-
-    -- what the name/code boxes currently hold
-    local draftName = ""
-    local draftCode = ""
-
-    -- rebuilt whenever the list changes, so new files show up without a rejoin
-    local buildScriptList
-
-    -- writes the draft to disk as a .lua file
-    local function saveDraft()
-        local name = draftName:gsub("^%s*(.-)%s*$", "%1")
-
-        if name == "" then
-            warn("[BrainrotPolice] enter a script name first")
-            return false
-        end
-
-        if draftCode:gsub("%s", "") == "" then
-            warn("[BrainrotPolice] the code box is empty")
-            return false
-        end
-
-        -- keep the filename safe and always .lua
-        name = name:gsub("[^%w_%-%. ]", "")
-        if string.sub(name, -4) ~= ".lua" then
-            name = name .. ".lua"
-        end
-
-        local path = SCRIPT_DIR .. "/" .. name
-
-        local ok, err = pcall(function()
-            writefile(path, draftCode)
-        end)
-
-        if not ok then
-            warn("[BrainrotPolice] could not save " .. name .. ": " .. tostring(err))
-            return false
-        end
-
-        print("[BrainrotPolice] saved " .. path)
-        return true
-    end
-
-    buildScriptList = function()
-        for _, child in pairs(Sections.Scripts.Container:GetChildren()) do
-            if not child:IsA("UIListLayout")
-                and not child:IsA("UIPadding")
-                and not child:IsA("UIGridLayout")
-                and not child:IsA("UICorner")
-                and not child:IsA("UIStroke") then
-                child:Destroy()
-            end
-        end
-
-        elements:Label("Add a script: type a name, paste the code, then Save.",
-            Sections.Scripts.Container)
-
-        elements:Textbox("Script Name", Sections.Scripts.Container, draftName, function(v)
-            draftName = v or ""
-        end)
-
-        elements:Textbox("Lua Code", Sections.Scripts.Container, draftCode, function(v)
-            draftCode = v or ""
-        end)
-
-        elements:Button("Save Script", Sections.Scripts.Container, function()
-            if saveDraft() then
-                draftName, draftCode = "", ""
-                task.spawn(function() buildScriptList() end)
-            end
-        end)
-
-        -- run the box contents without saving anything
-        elements:Button("Run Code Now", Sections.Scripts.Container, function()
-            if draftCode:gsub("%s", "") == "" then
-                warn("[BrainrotPolice] the code box is empty")
-                return
-            end
-
-            local fn, err = loadstring(draftCode, "BrainrotPolice_draft")
-
-            if not fn then
-                warn("[BrainrotPolice] compile error: " .. tostring(err))
-                return
-            end
-
-            task.spawn(function()
-                local ok, runErr = pcall(fn)
-                if ok then
-                    print("[BrainrotPolice] draft ran")
-                else
-                    warn("[BrainrotPolice] draft error: " .. tostring(runErr))
-                end
-            end)
-        end)
-
-        -- paste straight from the clipboard, easier than a long textbox
-        elements:Button("Paste Code From Clipboard", Sections.Scripts.Container, function()
-            local getcb = getclipboard or toclipboard or get_clipboard
-
-            if not getcb then
-                warn("[BrainrotPolice] this executor cannot read the clipboard")
-                return
-            end
-
-            local ok, text = pcall(getcb)
-
-            if ok and type(text) == "string" and text ~= "" then
-                draftCode = text
-                print("[BrainrotPolice] pasted " .. #text .. " chars, press Save Script")
-                task.spawn(function() buildScriptList() end)
+    local function refreshLabel()
+        local picked = chosen()
+        if multi then
+            if #picked == 0 then
+                valueLabel.Text = "none"
+            elseif #picked == #options then
+                valueLabel.Text = "all"
             else
-                warn("[BrainrotPolice] clipboard was empty")
+                valueLabel.Text = #picked .. " selected"
             end
-        end)
+        else
+            valueLabel.Text = tostring(picked[1] or "none")
+        end
+    end
 
-        elements:Button("Refresh List", Sections.Scripts.Container, function()
-            task.spawn(function()
-                buildScriptList()
-            end)
-        end)
+    refreshLabel()
 
-        local scripts = listScripts()
+    local function close()
+        if popup then
+            popup:Destroy()
+            popup = nil
+        end
+    end
 
-        if #scripts == 0 then
-            elements:Label("No scripts found.", Sections.Scripts.Container)
+    local function open()
+        if popup then
+            close()
             return
         end
 
-        for _, entry in ipairs(scripts) do
-            elements:Button("Run  " .. entry.name, Sections.Scripts.Container, function()
-                task.spawn(function()
-                    runScript(entry)
-                end)
+        popup = frame(self.tab.win.overlay, UDim2.new(0, 200, 0, 0), UDim2.new(0, 0, 0, 0), P.panel2, 0.02)
+        popup.ZIndex = 45
+        corner(popup, 10)
+        stroke(popup, P.accent, 0.5, 1)
+
+        local abs = row.AbsolutePosition
+        local size = row.AbsoluteSize
+        local height = math.min(#options * 26 + 8, 200)
+
+        popup.Position = UDim2.new(0, abs.X, 0, abs.Y + size.Y + 4)
+        popup.Size = UDim2.new(0, math.max(size.X, 180), 0, height)
+
+        popupScroll = Instance.new("ScrollingFrame")
+        popupScroll.Size = UDim2.new(1, -8, 1, -8)
+        popupScroll.Position = UDim2.new(0, 4, 0, 4)
+        popupScroll.BackgroundTransparency = 1
+        popupScroll.BorderSizePixel = 0
+        popupScroll.ScrollBarThickness = 2
+        popupScroll.ScrollBarImageColor3 = P.accent
+        popupScroll.CanvasSize = UDim2.new(0, 0, 0, #options * 26)
+        popupScroll.ZIndex = 46
+        popupScroll.Parent = popup
+        listLayout(popupScroll, 2, Enum.HorizontalAlignment.Left)
+
+        for i, opt in ipairs(options) do
+            local name = tostring(opt)
+            local item = Instance.new("TextButton")
+            item.Size = UDim2.new(1, 0, 0, 24)
+            item.BackgroundColor3 = P.card
+            item.BackgroundTransparency = selected[name] and 0.2 or 0.7
+            item.BorderSizePixel = 0
+            item.Text = (multi and (selected[name] and "  [x] " or "  [ ] ") or "   ") .. name
+            item.Font = FONT
+            item.TextSize = 11
+            item.TextXAlignment = Enum.TextXAlignment.Left
+            item.TextColor3 = selected[name] and P.accent or P.text
+            item.AutoButtonColor = false
+            item.ZIndex = 47
+            item.LayoutOrder = i
+            item.Parent = popupScroll
+            corner(item, 6)
+
+            item.MouseEnter:Connect(function()
+                tween(item, 0.1, { BackgroundTransparency = 0.45 })
+            end)
+            item.MouseLeave:Connect(function()
+                tween(item, 0.1, { BackgroundTransparency = selected[name] and 0.2 or 0.7 })
             end)
 
-            elements:Toggle("Auto Exec  " .. entry.name, Sections.Scripts.Container,
-                autoExec[entry.name] == true, function(v)
-                    autoExec[entry.name] = v or nil
-                    saveAuto(autoExec)
-                end)
-
-            elements:Button("Delete  " .. entry.name, Sections.Scripts.Container, function()
-                local ok = pcall(function() delfile(entry.path) end)
-
-                if ok then
-                    autoExec[entry.name] = nil
-                    saveAuto(autoExec)
-                    print("[BrainrotPolice] deleted " .. entry.name)
-                    task.spawn(function() buildScriptList() end)
+            item.MouseButton1Click:Connect(function()
+                if multi then
+                    selected[name] = (not selected[name]) or nil
+                    item.BackgroundTransparency = selected[name] and 0.2 or 0.7
+                    item.TextColor3 = selected[name] and P.accent or P.text
+                    item.Text = (selected[name] and "  [x] " or "  [ ] ") .. name
                 else
-                    warn("[BrainrotPolice] could not delete " .. entry.name)
+                    selected = { [name] = true }
+                    close()
                 end
+                refreshLabel()
+                self:_cb(cb, multi and chosen() or name)
             end)
         end
     end
 
-    buildScriptList()
+    local click = Instance.new("TextButton")
+    click.Size = UDim2.new(1, 0, 1, 0)
+    click.BackgroundTransparency = 1
+    click.Text = ""
+    click.ZIndex = 9
+    click.Parent = row
 
-    -- run everything marked for auto execute, once, on load
-    task.spawn(function()
-        for _, entry in ipairs(listScripts()) do
-            if autoExec[entry.name] then
-                print("[BrainrotPolice] auto executing " .. entry.name)
-                runScript(entry)
-                task.wait(0.2)
-            end
-        end
+    click.MouseEnter:Connect(function()
+        tween(rs, 0.12, { Transparency = 0.2, Color = P.accent })
+        tween(row, 0.12, { BackgroundTransparency = 0.25 })
     end)
+    click.MouseLeave:Connect(function()
+        tween(rs, 0.12, { Transparency = 0.55, Color = P.line })
+        tween(row, 0.12, { BackgroundTransparency = 0.5 })
+    end)
+    click.MouseButton1Click:Connect(open)
+
+    local handle = { Row = row }
+    function handle:Get() return multi and chosen() or chosen()[1] end
+    function handle:Close() close() end
+    table.insert(live, (function()
+        -- close the popup when its row scrolls away
+        return row:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+            if popup then
+                local abs = row.AbsolutePosition
+                popup.Position = UDim2.new(0, abs.X, 0, abs.Y + row.AbsoluteSize.Y + 4)
+            end
+        end)
+    end)())
+
+    return handle
 end
 
-elements:Button("Unload Script", Sections.Settings.Container, function()
-    if bp and bp.unload then
-        bp.unload()
-    else
-        -- fallback if init.lua is an older build without the registry
-        ui:Destroy()
+-- keybind ---------------------------------------------------
+function Section:Keybind(text, default, cb)
+    local row = frame(self.body, UDim2.new(1, 0, 0, 36), UDim2.new(0, 0, 0, 0), P.card, 1)
+    row.ZIndex = 5
+    self:_add(row)
+
+    local t = label(row, tostring(text), 12, P.text, FONT)
+    t.Position = UDim2.new(0, 2, 0, 0)
+    t.Size = UDim2.new(1, -110, 1, 0)
+    t.ZIndex = 7
+
+    local pill = Instance.new("TextButton")
+    pill.Size = UDim2.new(0, 92, 0, 24)
+    pill.Position = UDim2.new(1, -92, 0.5, -12)
+    pill.BackgroundColor3 = P.base
+    pill.BackgroundTransparency = 0.3
+    pill.BorderSizePixel = 0
+    pill.Font = FONT_M
+    pill.TextSize = 11
+    pill.TextColor3 = P.accent
+    pill.Text = tostring(default or "None")
+    pill.AutoButtonColor = false
+    pill.ZIndex = 7
+    pill.Parent = row
+    corner(pill, 7)
+    stroke(pill, P.line, 0.5, 1)
+
+    local listening = false
+
+    pill.MouseButton1Click:Connect(function()
+        listening = true
+        pill.Text = "press key"
+        pill.TextColor3 = P.warn
+    end)
+
+    local conn = UserInputService.InputBegan:Connect(function(input, typing)
+        if not listening then return end
+        if typing then return end
+
+        listening = false
+        pill.TextColor3 = P.accent
+
+        if input.KeyCode == Enum.KeyCode.Escape then
+            pill.Text = "None"
+            self:_cb(cb, nil)
+            return
+        end
+
+        pill.Text = input.KeyCode.Name
+        self:_cb(cb, input.KeyCode)
+    end)
+    table.insert(live, conn)
+
+    return pill
+end
+
+function Section:Divider()
+    local row = frame(self.body, UDim2.new(1, 0, 0, 1), UDim2.new(0, 0, 0, 0), P.line, 0.65)
+    self:_add(row)
+    return row
+end
+
+----------------------------------------------------------------
+-- sidebar footer button (used for the unload entry)
+----------------------------------------------------------------
+
+function UI:FooterButton(text, cb, danger)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 28)
+    b.Position = UDim2.new(0, 0, 1, -28)
+    b.BackgroundColor3 = P.card
+    b.BackgroundTransparency = 0.55
+    b.BorderSizePixel = 0
+    b.Text = tostring(text)
+    b.Font = FONT_M
+    b.TextSize = 11
+    b.TextColor3 = danger and P.bad or P.dim
+    b.AutoButtonColor = false
+    b.ZIndex = 6
+    b.Parent = self.footer
+    corner(b, 8)
+    stroke(b, danger and P.bad or P.line, 0.6, 1)
+
+    b.MouseEnter:Connect(function()
+        tween(b, 0.12, { BackgroundTransparency = 0.35 })
+        tweenColor(b, 0.12, "TextColor3", danger and P.bad or P.text)
+    end)
+    b.MouseLeave:Connect(function()
+        tween(b, 0.12, { BackgroundTransparency = 0.55 })
+        tweenColor(b, 0.12, "TextColor3", danger and P.bad or P.dim)
+    end)
+    b.MouseButton1Click:Connect(function()
+        if cb then self:run(cb) end
+    end)
+
+    return b
+end
+
+----------------------------------------------------------------
+-- teardown
+----------------------------------------------------------------
+
+function UI:Destroy()
+    if self.unloaded then return end
+    self.unloaded = true
+
+    for _, conn in ipairs(live) do
+        pcall(function() conn:Disconnect() end)
     end
-end)
+    for _, conn in ipairs(self.conns) do
+        pcall(function() conn:Disconnect() end)
+    end
+    live = {}
+    self.conns = {}
+
+    if self.gui then
+        pcall(function() self.gui:Destroy() end)
+        self.gui = nil
+    end
+
+    self.frame = nil
+    self.pill = nil
+end
+
+return UI

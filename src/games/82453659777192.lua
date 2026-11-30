@@ -1,7 +1,7 @@
 -- Sail Your Boat
 
 return function(section, data)
-    local elements = loadstring(getgenv().gitfetch and getgenv().gitfetch(getgitpath("src").."elements.lua") or game:HttpGet(getgitpath("src").."elements.lua"))()
+    local elements = getgenv().elements or error("[NoctisHub] run init.lua first", 0)
     local env = getgenv()
 
     local players = game:GetService("Players")
@@ -20,7 +20,7 @@ return function(section, data)
     setdata.fuel = setdata.fuel or false
     setdata.basename = setdata.basename or ""
     data[tostring(game.PlaceId)] = setdata
-    writefile("BrainrotPolice/Config.json", game:GetService("HttpService"):JSONEncode(data))
+    writefile("NoctisHub/Config.json", game:GetService("HttpService"):JSONEncode(data))
 
     -- Knit service lookup.
     -- IMPORTANT: this must never use a blocking WaitForChild at module scope.
@@ -330,7 +330,7 @@ return function(section, data)
         if not v then return end
 
         if not nilInstances() then
-            warn("[BrainrotPolice] this executor has no getnilinstances, Auto Fuel cannot work")
+            warn("[NoctisHub] this executor has no getnilinstances, Auto Fuel cannot work")
             env.SBFuel = false
             return
         end
@@ -342,7 +342,7 @@ return function(section, data)
                 local fuels = getFuelModels()
 
                 if not announced then
-                    print("[BrainrotPolice] Auto Fuel: " .. #fuels .. " nil models visible")
+                    print("[NoctisHub] Auto Fuel: " .. #fuels .. " nil models visible")
                     announced = true
                 end
 
