@@ -716,9 +716,7 @@ return function(Noctis)
             on and "NoctisHub will re-run itself after a teleport" or "Teleport re-run disabled", "info")
     end)
 
-    sessionSec:Toggle("Block auto-execute when unloading", true, function(on)
-        Noctis.setconfig("block_autoexec", on)
-    end)
+    sessionSec:Label("Unload removes the window, every thread, every connection and the auto-execute entry. Nothing stays blocked - running the loader again brings it straight back.", { size = 11, wrap = true })
 
     sessionSec:Button("Reset saved settings", function()
         Noctis.resetConfig()

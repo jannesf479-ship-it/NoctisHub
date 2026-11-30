@@ -24,7 +24,7 @@ theme by default (a *Steel* dark theme is one dropdown away in Settings):
 | **Game** | the module for the current place, or a "not supported" card |
 | **Games** | searchable list of every supported place, one click to join |
 | **Tools** | dumper: modes, per-section toggles, full-game scan |
-| **Settings** | theme, UI scale, reload, menu key, persistence, auto-execute block, config reset, unload |
+| **Settings** | theme, UI scale, reload, menu key, persistence, config reset, unload |
 
 The window can be dragged anywhere, minimised to a small glass pill (text only —
 there is no image icon anywhere in the UI), and reopened with `RightShift`.
@@ -101,20 +101,11 @@ on your clipboard — the fastest way to find a part without scrolling a dump.
 5. restores gravity, lighting, 3D rendering and the paused-notification flag,
    and strips any body movers off your character
 6. clears `queue_on_teleport`, so it does not come back after a teleport
-7. writes `NoctisHub/blocked_<placeId>.flag`, so the **auto-execute** copy stays
-   quiet when you rejoin that place
+7. deletes any `NoctisHub/blocked_<placeId>.flag` left by an older build
 
-If you run the loader again in that place, NoctisHub shows a small panel with a
-**Load anyway** button that removes the block, so it is never a silent no-op.
-The manual way still works too:
-
-```lua
-delfile("NoctisHub/blocked_" .. tostring(game.PlaceId) .. ".flag")
-```
-
-The block is per place, so unloading in one game does not disable the hub
-everywhere. Turning off *Block auto-execute when unloading* in Settings skips
-step 7 while keeping every other part of the teardown.
+**Nothing is blocked.** Unload leaves no flag file, no per-place ban and no
+locked global behind — paste the loader again and the hub is simply back. The
+only thing it removes is the auto-execute entry it created itself.
 
 ---
 
@@ -210,7 +201,6 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
 {
   "settings": {
     "persist": false,
-    "block_autoexec": true,
     "menu_key": "RightShift",
     "ui_theme": "Frost",
     "ui_scale": 1.2,
@@ -234,7 +224,7 @@ current place id), `getgitpath("games")`, `gitfetch(url)`.
 - An executor with `loadstring`, `game:HttpGet`, `getgenv`, `gethui` (falls back
   to CoreGui, then PlayerGui), `writefile` / `readfile` / `isfile` / `isfolder`.
 - `queue_on_teleport` is optional; without it, "Stay loaded after teleporting"
-  and the teleport half of the unload block are skipped, everything else works.
+  and the teleport half of the unload is skipped, everything else works.
 - No other dependency. The UI never touches Roblox assets, so it cannot break
   because a model was moderated or renamed.
 
@@ -273,11 +263,15 @@ account you do not care about.
 
 ## Changelog
 
+**1.2.0 — unload no longer blocks anything**
+
+- removed the per-place block file completely: unloading tears the session down
+  and stops there, running the loader again just works
+- leftover `blocked_*.flag` files from older builds are deleted automatically
+- the *Block auto-execute* setting and its notice panel are gone
+
 **1.1.1 — the hub never fails silently**
 
-- a blocked place (after *Unload*) now shows a panel with **Load anyway** that
-  deletes the flag file and boots the hub — before this it just returned and
-  looked like the script was dead
 - any failed start (fetch, compile, window build) shows the error on screen and
   writes `NoctisHub/last_error.txt`, instead of only a console line
 - every fetch retries three times with a delay before giving up

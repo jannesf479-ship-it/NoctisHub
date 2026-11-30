@@ -9,15 +9,15 @@
         tears the old session down instead of stacking a second gui
       * every connection, thread and global we create is registered, which is
         what makes the unload button actually remove the script
-      * unloading also blocks the auto-execute copy for this place, so a
-        per-place flag file keeps it from coming back on rejoin
+      * unloading removes everything it created and nothing else: no flag files,
+        no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.1.1"
+local VERSION = "1.2.0"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
-local BLOCK_PATH = "NoctisHub/blocked_" .. tostring(game.PlaceId) .. ".flag"
+local LEGACY_BLOCK = "NoctisHub/blocked_" .. tostring(game.PlaceId) .. ".flag"
 
 if not game:IsLoaded() then
     game.Loaded:Wait()
@@ -35,7 +35,7 @@ if type(isfolder) == "function" and not isfolder(NAME) then
 end
 
 ----------------------------------------------------------------
--- boot notices: a failed or blocked start must never be silent
+-- boot notices: a failed start must never be silent
 ----------------------------------------------------------------
 
 local function noticeParent()
@@ -201,20 +201,11 @@ local function bootFail(stage, err)
     })
 end
 
--- unloaded on purpose last time: say so on screen instead of staying quiet
-if type(isfile) == "function" and isfile(BLOCK_PATH) and env.NoctisHubForce ~= true then
-    print("[" .. NAME .. "] unloaded for this place, delete " .. BLOCK_PATH .. " to load again")
-    noticePanel("NoctisHub is blocked here",
-        "You unloaded NoctisHub in this place, so it stays quiet until the block is removed.\n\n"
-        .. "place " .. tostring(game.PlaceId)
-        .. "\nblock " .. BLOCK_PATH
-        .. "\n\nLoad anyway deletes that file and starts the hub.", {
-        { "Load anyway", true, function()
-            pcall(function() delfile(BLOCK_PATH) end)
-            executeAgain("force_")
-        end },
-    })
-    return
+-- older builds wrote a per-place block file after unload; that behaviour is
+-- gone, so remove any leftover so this place loads normally again
+if type(isfile) == "function" and isfile(LEGACY_BLOCK) and type(delfile) == "function" then
+    pcall(delfile, LEGACY_BLOCK)
+    print("[" .. NAME .. "] removed old block file " .. LEGACY_BLOCK)
 end
 
 ----------------------------------------------------------------
@@ -225,7 +216,6 @@ local HttpService = game:GetService("HttpService")
 
 local DEFAULTS = {
     persist = false,
-    block_autoexec = true,
     menu_key = "RightShift",
     ui_theme = "Frost",
     dump_mode = "Standard",
@@ -606,19 +596,19 @@ function Noctis.unload(opts)
         pcall(queue_on_teleport, "")
     end
 
-    if opts.block ~= false and config.settings.block_autoexec ~= false then
-        pcall(function()
-            if type(isfolder) == "function" and not isfolder(NAME) then makefolder(NAME) end
-            writefile(BLOCK_PATH, "unloaded " .. os.date("%Y-%m-%d %H:%M:%S"))
-        end)
-    end
+    -- no block file: unloading is complete, and the next execution works again
+    pcall(function()
+        if type(delfile) == "function" and type(isfile) == "function" and isfile(LEGACY_BLOCK) then
+            delfile(LEGACY_BLOCK)
+        end
+    end)
 
     -- 7. forget the session
     env.NoctisHub = nil
     env.elements = nil
 
     if not opts.quiet then
-        print("[" .. NAME .. "] unloaded. run delfile(\"" .. BLOCK_PATH .. "\") to allow loading here again")
+        print("[" .. NAME .. "] unloaded. nothing is blocked, just run the loader again when you want it back")
     end
 end
 
