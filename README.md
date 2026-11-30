@@ -313,6 +313,19 @@ account you do not care about.
 
 ## Changelog
 
+**1.5.8 — auto throw teleports to the throw spot first (120219252362013)**
+
+- the throw loop now walks the character to a saved spot before every throw, so
+  auto train works from wherever you are: default `0, 5.539999485015869, -45`,
+  editable in a textbox, switchable off, plus a "Teleport to the throw spot now"
+  button
+- the typed spot is stored verbatim: Roblox prints floats with 14 digits, and
+  reformatting would have rounded the y of a saved CFrame
+- a spot that is not three numbers is rejected with a console note instead of
+  moving the character somewhere random; facing is kept, and if the character
+  has no `HumanoidRootPart` yet the teleport just waits for the next attempt
+- the spot and the toggle are saved per place like every other setting
+
 **1.5.7 — auto train, a 20 throw limit and auto buy best (120219252362013)**
 
 - "Auto train" is one master switch for the throw loop: it throws, claims the

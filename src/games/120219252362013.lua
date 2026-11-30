@@ -63,6 +63,9 @@ return function(section, data)
     local throwLimit = math.clamp(math.floor(tonumber(setdata.throwLimit) or 20), 0, 100000)
     local buyDelay = math.clamp(tonumber(setdata.buyDelay) or 2, 0.5, 30)
 
+    local teleportThrow = setdata.teleportThrow ~= false
+    local throwSpot = type(setdata.throwSpot) == "string" and setdata.throwSpot or "0, 5.539999485015869, -45"
+
     local buyKeywords = type(setdata.buyKeywords) == "string" and setdata.buyKeywords or "buy,upgrade,purchase,unlock"
     local buyRemote = type(setdata.buyRemote) == "string" and setdata.buyRemote or ""
 
@@ -194,6 +197,53 @@ return function(section, data)
         return win.minimized ~= true
     end
 
+    local function parseSpot(text)
+        local x, y, z = string.match(text or "", "^%s*([%-%d%.eE]+)%s*,%s*([%-%d%.eE]+)%s*,%s*([%-%d%.eE]+)%s*$")
+        x, y, z = tonumber(x), tonumber(y), tonumber(z)
+        if not x or not y or not z then return nil end
+        return Vector3.new(x, y, z)
+    end
+
+    local function characterRoot()
+        local char = plr.Character
+        if not char then return nil end
+
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then return root end
+
+        local ok, found = pcall(function() return char:FindFirstChildWhichIsA("BasePart") end)
+        if ok and found then return found end
+        return nil
+    end
+
+    local function goToSpot()
+        local target = parseSpot(throwSpot)
+        if not target then
+            print("[NoctisHub] throw spot is not three numbers, skipping the teleport")
+            return false
+        end
+
+        local root = characterRoot()
+        if not root then
+            print("[NoctisHub] no character to teleport yet")
+            return false
+        end
+
+        local moved = false
+        pcall(function()
+            root.CFrame = CFrame.new(target, target + root.CFrame.LookVector)
+            moved = true
+        end)
+        if not moved then
+            pcall(function()
+                root.CFrame = CFrame.new(target)
+                moved = true
+            end)
+        end
+
+        return moved
+    end
+
     local function throwOnce()
         if not inputReady() then
             if not warnedInput then
@@ -227,6 +277,10 @@ return function(section, data)
                     task.wait(0.3)
                 else
                     warnedHubOpen = false
+                    if teleportThrow then
+                        goToSpot()
+                        task.wait(0.15)
+                    end
                     throwOnce()
                     task.wait(throwPause)
                 end
@@ -548,6 +602,36 @@ return function(section, data)
         throwCount = 0
         limitNotified = false
         print("[NoctisHub] throw counter reset (" .. counterText() .. ")")
+    end)
+
+    elements:Toggle("Teleport to the throw spot first", section, teleportThrow, function(v)
+        teleportThrow = v
+        remember("teleportThrow", v)
+
+        if v then
+            if goToSpot() then
+                print("[NoctisHub] at the throw spot (" .. throwSpot .. ")")
+            end
+        end
+    end)
+
+    elements:Textbox("Throw spot (x, y, z)", section, throwSpot, function(v)
+        local spot = parseSpot(v)
+        if not spot then
+            print("[NoctisHub] that is not x, y, z - keeping the old spot")
+            return
+        end
+
+        -- keep exactly what was typed: Roblox prints floats with 14 digits,
+        -- which would round the y of a saved CFrame
+        throwSpot = (string.gsub(v, "^%s+", ""):gsub("%s+$", ""))
+        remember("throwSpot", throwSpot)
+    end)
+
+    elements:Button("Teleport to the throw spot now", section, function()
+        if goToSpot() then
+            print("[NoctisHub] teleported to " .. throwSpot)
+        end
     end)
 
     elements:Textbox("Hold time (seconds)", section, tostring(holdTime), function(v)
