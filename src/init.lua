@@ -13,7 +13,7 @@
         no per-place ban, no locked globals - running the loader again just works
 ]]
 
-local VERSION = "1.5.2"
+local VERSION = "1.5.3"
 local NAME = "NoctisHub"
 local SRC = "https://raw.githubusercontent.com/jannesf479-ship-it/NoctisHub/main/src/"
 local CONFIG_PATH = "NoctisHub/Config.json"
@@ -25,10 +25,57 @@ end
 
 local env = getgenv()
 
--- tear down a previous session (re-execute without rejoining)
+-- every parent a hub gui could live in (gethui, CoreGui, PlayerGui)
+local function guiParents()
+    local out, seen = {}, {}
+    local function add(parent)
+        if parent and not seen[parent] then
+            seen[parent] = true
+            out[#out + 1] = parent
+        end
+    end
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok then add(hui) end
+    end
+    pcall(function() add(game:GetService("CoreGui")) end)
+    pcall(function()
+        local player = game:GetService("Players").LocalPlayer
+        add(player and player:FindFirstChild("PlayerGui"))
+    end)
+    return out
+end
+
+-- destroy every ScreenGui with this exact name. Returns how many were removed.
+local function purgeScreen(name)
+    local removed = 0
+    for _, parent in ipairs(guiParents()) do
+        local ok, children = pcall(function() return parent:GetChildren() end)
+        if ok and children then
+            for _, child in ipairs(children) do
+                if child.Name == name and child:IsA("ScreenGui") then
+                    pcall(function() child:Destroy() end)
+                    removed = removed + 1
+                end
+            end
+        end
+    end
+    return removed
+end
+
+local NOTICE_NAME = NAME .. "Notice"
+
+-- only ever one boot notice on screen
+local function closeNotices()
+    return purgeScreen(NOTICE_NAME)
+end
+
+-- tear down a previous session (re-execute without rejoining), then remove any
+-- gui a half-finished boot may have left behind, so there is never a second one
 if type(env.NoctisHub) == "table" and type(env.NoctisHub.unload) == "function" then
     pcall(env.NoctisHub.unload, { quiet = true, block = false })
 end
+purgeScreen(NAME)
 
 if type(isfolder) == "function" and not isfolder(NAME) then
     pcall(makefolder, NAME)
@@ -40,7 +87,7 @@ end
 
 local function noticeParent()
     local screen = Instance.new("ScreenGui")
-    screen.Name = NAME .. "Notice"
+    screen.Name = NOTICE_NAME
     screen.ResetOnSpawn = false
     screen.IgnoreGuiInset = true
     screen.DisplayOrder = 2000000000
@@ -59,6 +106,10 @@ local function noticeParent()
 end
 
 local function noticePanel(title, body, actions)
+    -- one notice at a time: a second failure replaces the first instead of
+    -- stacking another screen on top of it
+    closeNotices()
+
     local screen = noticeParent()
     if not screen then return nil end
 
@@ -134,10 +185,22 @@ local function noticePanel(title, body, actions)
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(0, 8)
         c.Parent = b
-        b.MouseButton1Click:Connect(function()
+        -- Activated covers touch, mouse and gamepad; MouseButton1Click is the
+        -- fallback, and the debounce stops one press from counting twice
+        local busy = false
+        local function run()
+            if busy then return end
+            busy = true
+            task.delay(0.25, function() busy = false end)
             local ok, err = pcall(cb)
             if not ok then warn("[" .. NAME .. "] " .. tostring(err)) end
-        end)
+        end
+        if b.Activated then
+            local connected = pcall(function() b.Activated:Connect(run) end)
+            if not connected then b.MouseButton1Click:Connect(run) end
+        else
+            b.MouseButton1Click:Connect(run)
+        end
         return b
     end
 
@@ -149,30 +212,48 @@ local function noticePanel(title, body, actions)
     return screen
 end
 
--- fetch init.lua again and run it (used by "Retry" and "Load anyway")
+-- forward declaration: the retry path reports its own failures
+local bootFail
+
+-- fetch init.lua again and run it (used by "Retry")
+local retrying = false
+
 local function executeAgain(tag)
+    if retrying then return end
+    retrying = true
+
+    -- the notice has done its job: close it before anything else happens, so a
+    -- retry never leaves its own panel behind and a double click cannot stack
+    closeNotices()
+
     task.spawn(function()
         local ok, body = pcall(function()
             return game:HttpGet(SRC .. "init.lua?nh=" .. tag .. tostring(math.floor(tick() * 1000)))
         end)
         if not ok or type(body) ~= "string" or body == "" then
+            retrying = false
             warn("[" .. NAME .. "] could not re-fetch init.lua: " .. tostring(body))
+            bootFail("re-downloading init.lua", body)
             return
         end
         local fn, err = loadstring(body)
         if not fn then
+            retrying = false
             warn("[" .. NAME .. "] could not compile init.lua: " .. tostring(err))
+            bootFail("compiling init.lua", err)
             return
         end
         local ran, result = pcall(fn)
+        retrying = false
         if not ran then
+            -- the re-run has its own handler; this is only a last resort
             warn("[" .. NAME .. "] re-run failed: " .. tostring(result))
         end
     end)
 end
 
 -- last resort: print, write a log file, and put the message on the screen
-local function bootFail(stage, err)
+bootFail = function(stage, err)
     local detail = tostring(err)
     warn("[" .. NAME .. "] " .. stage .. " failed: " .. detail)
 
@@ -194,6 +275,10 @@ local function bootFail(stage, err)
             detail,
         }, "\n"))
     end)
+
+    -- a boot can die after the window was already half built: remove it, then
+    -- show one notice on its own
+    pcall(purgeScreen, NAME)
 
     noticePanel("NoctisHub could not start", stage .. " failed:\n\n" .. detail
         .. "\n\nDetails are in " .. NAME .. "/last_error.txt", {
